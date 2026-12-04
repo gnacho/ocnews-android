@@ -4,6 +4,12 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.16] - 2026-12-05
+
+### Fixed
+
+- The zoom is anchored at the point of the pinch instead of the top of the article, so the line under the fingers stays in place. The room needed to reach both ends of the article while zoomed is added above and below, without moving the reader to another line when the pinch ends.
+
 ## [0.2.14] - 2026-12-04
 
 ### Fixed
