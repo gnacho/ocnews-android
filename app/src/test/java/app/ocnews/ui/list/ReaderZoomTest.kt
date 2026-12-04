@@ -63,10 +63,42 @@ class ReaderZoomTest {
     }
 
     @Test
-    fun `the scroll range grows with the magnification`() {
-        assertEquals(0f, missingScrollRange(viewportHeight = 2000f, zoom = 1f), 0.001f)
-        assertEquals(1000f, missingScrollRange(viewportHeight = 2000f, zoom = 2f), 0.001f)
-        assertEquals(1200f, missingScrollRange(viewportHeight = 2000f, zoom = 2.5f), 0.001f)
-        assertEquals(0f, missingScrollRange(viewportHeight = 0f, zoom = 2f), 0.001f)
+    fun `the scroll range grows with the magnification at the top of the article`() {
+        assertEquals(0f, missingScrollRangeAfter(2000f, 1f, 0f), 0.001f)
+        assertEquals(1000f, missingScrollRangeAfter(2000f, 2f, 0f), 0.001f)
+        assertEquals(1200f, missingScrollRangeAfter(2000f, 2.5f, 0f), 0.001f)
+        assertEquals(0f, missingScrollRangeAfter(0f, 2f, 0f), 0.001f)
+    }
+
+    @Test
+    fun `anchoring in the middle splits the missing range between both ends`() {
+        assertEquals(500f, missingScrollRangeBefore(2000f, 2f, 0.5f), 0.001f)
+        assertEquals(500f, missingScrollRangeAfter(2000f, 2f, 0.5f), 0.001f)
+        assertEquals(750f, missingScrollRangeBefore(2000f, 2f, 0.75f), 0.001f)
+        assertEquals(250f, missingScrollRangeAfter(2000f, 2f, 0.75f), 0.001f)
+    }
+
+    @Test
+    fun `the pinch fixes the vertical anchor at the fingers`() {
+        val state = ReaderZoomState()
+        state.beginPinch(centroidY = 1500f, viewportHeight = 2000f)
+        assertEquals(0.75f, state.anchorY, 0.001f)
+    }
+
+    @Test
+    fun `a second pinch keeps the first anchor`() {
+        val state = ReaderZoomState()
+        state.beginPinch(centroidY = 1500f, viewportHeight = 2000f)
+        state.applyPinch(centroidX = 500f, zoomFactor = 2f, viewportWidth = 1000f)
+        state.beginPinch(centroidY = 200f, viewportHeight = 2000f)
+        assertEquals(0.75f, state.anchorY, 0.001f)
+    }
+
+    @Test
+    fun `reset clears the anchor`() {
+        val state = ReaderZoomState()
+        state.beginPinch(centroidY = 1500f, viewportHeight = 2000f)
+        state.reset()
+        assertEquals(0f, state.anchorY, 0.001f)
     }
 }

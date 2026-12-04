@@ -9,6 +9,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -1331,10 +1333,21 @@ private fun ReaderPage(
     // content would never scroll into sight. This restores that range. It is only
     // updated when the pinch ends, so the text is not relaid out on every frame.
     var settledZoom by remember(item.id) { mutableFloatStateOf(1f) }
+    val extraTopPx = missingScrollRangeBefore(viewportHeight, settledZoom, zoomState.anchorY)
+    val extraTop = with(LocalDensity.current) { extraTopPx.toDp() }
     val extraBottom = with(LocalDensity.current) {
-        missingScrollRange(viewportHeight, settledZoom).toDp()
+        missingScrollRangeAfter(viewportHeight, settledZoom, zoomState.anchorY).toDp()
+    }
+    // The extra space at the top shifts the article down, so the list has to move
+    // the same amount to stay on the line the reader was looking at.
+    val listState = rememberLazyListState()
+    var appliedTopPx by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(extraTopPx) {
+        listState.scrollBy(extraTopPx - appliedTopPx)
+        appliedTopPx = extraTopPx
     }
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged {
@@ -1344,19 +1357,20 @@ private fun ReaderPage(
             .graphicsLayer {
                 scaleX = zoomState.zoom
                 scaleY = zoomState.zoom
-                transformOrigin = TransformOrigin(0f, 0f)
+                transformOrigin = TransformOrigin(0f, zoomState.anchorY)
                 translationX = zoomState.panX
             }
             .readerPinchZoom(
                 state = zoomState,
                 viewportWidth = { viewportWidth },
+                viewportHeight = { viewportHeight },
                 onSwipeBlocked = onPinchChange,
                 onZoomSettled = { settledZoom = it },
             ),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = 12.dp,
+            top = 12.dp + extraTop,
             bottom = 96.dp + extraBottom,
         ),
     ) {

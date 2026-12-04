@@ -24,20 +24,25 @@ const val READER_MAX_ZOOM = 2.5f
  * Keeps the horizontal pan inside the magnified content. With the scale origin
  * at the left edge, the content can move between fully left and fully right.
  */
-/**
- * Height that the list must add at the end, once magnified, so the end of the
- * article can still be scrolled into view: the layer scales what the list draws,
- * and only part of the drawn viewport stays visible.
- */
-fun missingScrollRange(viewportHeight: Float, zoom: Float): Float =
-    if (viewportHeight <= 0f || zoom <= READER_MIN_ZOOM) 0f
-    else viewportHeight * (1f - 1f / zoom)
-
 fun clampPanX(panX: Float, zoom: Float, viewportWidth: Float): Float {
     if (viewportWidth <= 0f) return 0f
     val overflow = viewportWidth * (zoom - READER_MIN_ZOOM)
     return panX.coerceIn(-overflow, 0f)
 }
+
+/**
+ * Space the list needs before the article, once magnified, so the beginning of
+ * it can still be scrolled into view. The layer scales what the list draws, and
+ * only a window of the drawn viewport stays visible around the pinch point.
+ */
+fun missingScrollRangeBefore(viewportHeight: Float, zoom: Float, anchorY: Float): Float =
+    if (viewportHeight <= 0f || zoom < READER_MIN_ZOOM) 0f
+    else viewportHeight * anchorY.coerceIn(0f, 1f) * (1f - 1f / zoom)
+
+/** Same as [missingScrollRangeBefore], for the end of the article. */
+fun missingScrollRangeAfter(viewportHeight: Float, zoom: Float, anchorY: Float): Float =
+    if (viewportHeight <= 0f || zoom < READER_MIN_ZOOM) 0f
+    else viewportHeight * (1f - anchorY.coerceIn(0f, 1f)) * (1f - 1f / zoom)
 
 /**
  * Magnification of one article, applied as a layer transform so the pinch is
@@ -51,8 +56,22 @@ class ReaderZoomState {
     var panX by mutableFloatStateOf(0f)
         private set
 
+    /** Vertical point of the pinch, as a fraction of the viewport height. */
+    var anchorY by mutableFloatStateOf(0f)
+        private set
+
     val isZoomed: Boolean
         get() = zoom > READER_MIN_ZOOM + 0.001f
+
+    /**
+     * Fixes the vertical anchor at the fingers while the article is at normal
+     * size. Once it is magnified the anchor stays, so a second pinch does not
+     * make the content jump.
+     */
+    fun beginPinch(centroidY: Float, viewportHeight: Float) {
+        if (isZoomed || viewportHeight <= 0f) return
+        anchorY = (centroidY / viewportHeight).coerceIn(0f, 1f)
+    }
 
     /**
      * Scales around [centroidX], so the line under the fingers stays in place,
@@ -75,6 +94,7 @@ class ReaderZoomState {
     fun reset() {
         zoom = READER_MIN_ZOOM
         panX = 0f
+        anchorY = 0f
     }
 }
 
@@ -90,6 +110,7 @@ class ReaderZoomState {
 fun Modifier.readerPinchZoom(
     state: ReaderZoomState,
     viewportWidth: () -> Float,
+    viewportHeight: () -> Float,
     onSwipeBlocked: (Boolean) -> Unit,
     onZoomSettled: (Float) -> Unit,
 ): Modifier = this
@@ -102,16 +123,20 @@ fun Modifier.readerPinchZoom(
                 val pressed = event.changes.count { it.pressed }
                 if (pressed == 0) break
                 if (pressed >= 2) {
-                    state.applyPinch(
-                        centroidX = event.calculateCentroid(useCurrent = true).x,
-                        zoomFactor = event.calculateZoom(),
-                        viewportWidth = viewportWidth(),
-                    )
-                    state.applyPan(event.calculatePan().x, viewportWidth())
+                    val centroid = event.calculateCentroid(useCurrent = true)
+                    // Compose leaves a pointer out of the centroid until it has
+                    // moved, so the anchor is refreshed until the scale changes.
+                    state.beginPinch(centroid.y, viewportHeight())
                     if (!pinching) {
                         pinching = true
                         onSwipeBlocked(true)
                     }
+                    state.applyPinch(
+                        centroidX = centroid.x,
+                        zoomFactor = event.calculateZoom(),
+                        viewportWidth = viewportWidth(),
+                    )
+                    state.applyPan(event.calculatePan().x, viewportWidth())
                     event.changes.forEach { it.consume() }
                 }
             }
