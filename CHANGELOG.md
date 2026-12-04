@@ -4,6 +4,12 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.14] - 2026-12-04
+
+### Fixed
+
+- The pinch now magnifies the article continuously instead of resizing the text on every frame, which made the zoom move in steps. The magnified content can be panned horizontally, the end of the article is reachable while zoomed, and a double tap returns to normal size.
+
 ## [0.2.12] - 2026-12-04
 
 ### Added
