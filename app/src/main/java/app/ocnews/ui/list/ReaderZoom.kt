@@ -2,61 +2,131 @@ package app.ocnews.ui.list
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 
-/** Smallest factor the reader can be zoomed out to. */
-const val READER_MIN_ZOOM = 0.8f
+/** The reader is never shrunk: the pinch only magnifies. */
+const val READER_MIN_ZOOM = 1f
 
-/** Largest factor the reader can be zoomed in to. */
+/** Largest magnification, enough to read small print without turning into a crop. */
 const val READER_MAX_ZOOM = 2.5f
 
 /**
- * Applies a pinch factor to the current zoom, keeping the result inside the
- * readable range. A non finite or negative factor leaves the zoom untouched.
+ * Keeps the horizontal pan inside the magnified content. With the scale origin
+ * at the left edge, the content can move between fully left and fully right.
  */
-fun clampZoom(current: Float, factor: Float): Float {
-    if (!factor.isFinite() || factor <= 0f) return current
-    return (current * factor).coerceIn(READER_MIN_ZOOM, READER_MAX_ZOOM)
+/**
+ * Height that the list must add at the end, once magnified, so the end of the
+ * article can still be scrolled into view: the layer scales what the list draws,
+ * and only part of the drawn viewport stays visible.
+ */
+fun missingScrollRange(viewportHeight: Float, zoom: Float): Float =
+    if (viewportHeight <= 0f || zoom <= READER_MIN_ZOOM) 0f
+    else viewportHeight * (1f - 1f / zoom)
+
+fun clampPanX(panX: Float, zoom: Float, viewportWidth: Float): Float {
+    if (viewportWidth <= 0f) return 0f
+    val overflow = viewportWidth * (zoom - READER_MIN_ZOOM)
+    return panX.coerceIn(-overflow, 0f)
 }
 
 /**
- * Two finger pinch to zoom the reader. The pointers are consumed in the initial
- * pass, before the list scroll and the pager see them, and [onPinchChange] lets
- * the caller freeze the page swipe while a pinch is in progress.
+ * Magnification of one article, applied as a layer transform so the pinch is
+ * drawn by the GPU instead of relaying out the text on every frame.
+ */
+@Stable
+class ReaderZoomState {
+    var zoom by mutableFloatStateOf(READER_MIN_ZOOM)
+        private set
+
+    var panX by mutableFloatStateOf(0f)
+        private set
+
+    val isZoomed: Boolean
+        get() = zoom > READER_MIN_ZOOM + 0.001f
+
+    /**
+     * Scales around [centroidX], so the line under the fingers stays in place,
+     * and clamps the horizontal pan to the new content bounds.
+     */
+    fun applyPinch(centroidX: Float, zoomFactor: Float, viewportWidth: Float) {
+        if (!zoomFactor.isFinite() || zoomFactor <= 0f) return
+        val next = (zoom * zoomFactor).coerceIn(READER_MIN_ZOOM, READER_MAX_ZOOM)
+        if (next == zoom) return
+        val focusContentX = (centroidX - panX) / zoom
+        zoom = next
+        panX = clampPanX(centroidX - focusContentX * next, next, viewportWidth)
+    }
+
+    fun applyPan(dx: Float, viewportWidth: Float) {
+        if (!isZoomed) return
+        panX = clampPanX(panX + dx, zoom, viewportWidth)
+    }
+
+    fun reset() {
+        zoom = READER_MIN_ZOOM
+        panX = 0f
+    }
+}
+
+/**
+ * Two finger pinch and horizontal pan for the reader. The pointers are consumed
+ * in the initial pass, so the list keeps scrolling vertically but a pinch never
+ * becomes a scroll or a page swipe. [onSwipeBlocked] freezes the pager while the
+ * article is magnified, since a horizontal drag is then a pan.
  *
  * The callbacks read and write state, so they stay valid across recompositions
- * even though the gesture block is only installed once.
+ * even though the gesture block is installed once.
  */
 fun Modifier.readerPinchZoom(
-    zoom: () -> Float,
-    onZoomChange: (Float) -> Unit,
-    onPinchChange: (Boolean) -> Unit,
+    state: ReaderZoomState,
+    viewportWidth: () -> Float,
+    onSwipeBlocked: (Boolean) -> Unit,
+    onZoomSettled: (Float) -> Unit,
 ): Modifier = this
     .pointerInput(Unit) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
-            var pinchActive = false
+            var pinching = false
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val pressed = event.changes.count { it.pressed }
                 if (pressed == 0) break
                 if (pressed >= 2) {
-                    val factor = event.calculateZoom()
-                    if (factor != 1f) onZoomChange(clampZoom(zoom(), factor))
-                    if (!pinchActive) {
-                        pinchActive = true
-                        onPinchChange(true)
+                    state.applyPinch(
+                        centroidX = event.calculateCentroid(useCurrent = true).x,
+                        zoomFactor = event.calculateZoom(),
+                        viewportWidth = viewportWidth(),
+                    )
+                    state.applyPan(event.calculatePan().x, viewportWidth())
+                    if (!pinching) {
+                        pinching = true
+                        onSwipeBlocked(true)
                     }
                     event.changes.forEach { it.consume() }
                 }
             }
-            if (pinchActive) onPinchChange(false)
+            if (pinching) {
+                onSwipeBlocked(state.isZoomed)
+                onZoomSettled(state.zoom)
+            }
         }
     }
     .pointerInput(Unit) {
-        detectTapGestures(onDoubleTap = { onZoomChange(1f) })
+        detectTapGestures(
+            onDoubleTap = {
+                state.reset()
+                onSwipeBlocked(false)
+                onZoomSettled(state.zoom)
+            },
+        )
     }

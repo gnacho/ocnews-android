@@ -3,9 +3,6 @@ package app.ocnews.ui.list
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -28,28 +25,29 @@ class ReaderZoomGestureTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun setReader(initialZoom: Float = 1f): () -> Float {
-        var zoom = initialZoom
+    private fun setReader(): ReaderZoomState {
+        val state = ReaderZoomState()
         compose.setContent {
             Box(
                 Modifier
                     .fillMaxSize()
                     .testTag("reader")
                     .readerPinchZoom(
-                        zoom = { zoom },
-                        onZoomChange = { zoom = it },
-                        onPinchChange = {},
+                        state = state,
+                        viewportWidth = { 1000f },
+                        onSwipeBlocked = {},
+                        onZoomSettled = {},
                     ),
             ) {
                 Text("A paragraph long enough to read while zooming")
             }
         }
-        return { zoom }
+        return state
     }
 
     @Test
-    fun pinchOutZoomsIn() {
-        val zoom = setReader()
+    fun pinchOutMagnifiesTheArticle() {
+        val state = setReader()
         compose.onNodeWithTag("reader").performTouchInput {
             pinch(
                 start0 = center - Offset(80f, 0f),
@@ -58,12 +56,12 @@ class ReaderZoomGestureTest {
                 end1 = center + Offset(320f, 0f),
             )
         }
-        compose.runOnIdle { assertTrue("zoom should grow, got ${zoom()}", zoom() > 1f) }
+        compose.runOnIdle { assertTrue("zoom should grow, got ${state.zoom}", state.zoom > 1f) }
     }
 
     @Test
     fun zoomStopsAtTheMaximum() {
-        val zoom = setReader(initialZoom = 2.4f)
+        val state = setReader()
         compose.onNodeWithTag("reader").performTouchInput {
             pinch(
                 start0 = center - Offset(40f, 0f),
@@ -72,20 +70,22 @@ class ReaderZoomGestureTest {
                 end1 = center + Offset(400f, 0f),
             )
         }
-        compose.runOnIdle { assertEquals(READER_MAX_ZOOM, zoom(), 0.001f) }
+        compose.runOnIdle { assertEquals(READER_MAX_ZOOM, state.zoom, 0.001f) }
     }
 
     @Test
     fun doubleTapResetsTheZoom() {
-        val zoom = setReader(initialZoom = 1.8f)
+        val state = setReader()
+        state.applyPinch(centroidX = 500f, zoomFactor = 1.8f, viewportWidth = 1000f)
         compose.onNodeWithTag("reader").performTouchInput { doubleClick() }
-        compose.runOnIdle { assertEquals(1f, zoom(), 0.001f) }
+        compose.runOnIdle { assertEquals(READER_MIN_ZOOM, state.zoom, 0.001f) }
     }
 
     @Test
     fun oneFingerSwipeLeavesTheZoomUntouched() {
-        val zoom = setReader(initialZoom = 1.4f)
+        val state = setReader()
+        state.applyPinch(centroidX = 500f, zoomFactor = 1.4f, viewportWidth = 1000f)
         compose.onNodeWithTag("reader").performTouchInput { swipeLeft() }
-        compose.runOnIdle { assertEquals(1.4f, zoom(), 0.001f) }
+        compose.runOnIdle { assertEquals(1.4f, state.zoom, 0.001f) }
     }
 }
