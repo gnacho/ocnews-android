@@ -9,6 +9,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -1089,6 +1091,8 @@ private fun Reader(
         return
     }
     val pagerState = rememberPagerState(initialPage = initialIndex.coerceIn(0, items.lastIndex)) { items.size }
+    // A pinch on the article must not be read as a page swipe.
+    var pinching by remember { mutableStateOf(false) }
     val current = items.getOrNull(pagerState.currentPage) ?: items.first()
     // Opening an article marks it read, unless the user chose to keep it unread.
     LaunchedEffect(current.id) { onAutoRead(current.id) }
@@ -1155,6 +1159,7 @@ private fun Reader(
                 state = pagerState,
                 modifier = Modifier.weight(1f),
                 key = { page -> items[page].id },
+                userScrollEnabled = !pinching,
             ) { page ->
                 val pageItem = items[page]
                 val detail = itemDetails[pageItem.id]
@@ -1172,6 +1177,7 @@ private fun Reader(
                     isDark = isDark,
                     body = fullContent[pageItem.id] ?: detail?.fullBody ?: detail?.body,
                     hideRelated = hideRelated,
+                    onPinchChange = { pinching = it },
                 )
             }
         }
@@ -1298,6 +1304,7 @@ private fun ReaderPage(
     isDark: Boolean,
     body: String?,
     hideRelated: Boolean,
+    onPinchChange: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val linkColor = MaterialTheme.colorScheme.primary
@@ -1314,85 +1321,99 @@ private fun ReaderPage(
             withContext(Dispatchers.Default) { htmlToBlocks(html, linkColor, hideRelated) }
         }
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+    // Pinching scales the typography, so the text stays crisp and reflows instead
+    // of being magnified as a bitmap. Each article keeps its own zoom.
+    var zoom by remember(item.id) { mutableFloatStateOf(1f) }
+    val baseDensity = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(baseDensity.density, baseDensity.fontScale * zoom),
     ) {
-        item {
-            Column {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 26.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (!faviconUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = faviconUrl,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .readerPinchZoom(
+                    zoom = { zoom },
+                    onZoomChange = { zoom = it },
+                    onPinchChange = onPinchChange,
+                ),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        ) {
+            item {
+                Column {
                     Text(
-                        text = item.author,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = relativeTime(item.pubDate).format(context),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-                item.mediaThumbnail?.let { heroUrl ->
-                    Spacer(Modifier.height(12.dp))
-                    AsyncImage(
-                        model = heroUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(240.dp)
-                            .clip(RoundedCornerShape(8.dp)),
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
-            }
-        }
-        val ready = blocks
-        when {
-            ready == null && body != null -> item {
-                CircularProgressIndicator(Modifier.padding(top = 8.dp))
-            }
-            ready != null -> items(ready.size) { index ->
-                when (val block = ready[index]) {
-                    is ReaderBlock.Text -> Text(
-                        text = block.content,
-                        style = MaterialTheme.typography.bodyLarge,
-                        lineHeight = 24.sp,
+                        text = item.title,
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 26.sp),
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(bottom = 8.dp),
                     )
-                    is ReaderBlock.Video -> VideoCard(block.url, block.poster)
-                    is ReaderBlock.Image -> AsyncImage(
-                        model = block.url,
-                        contentDescription = null,
-                        contentScale = ContentScale.FillWidth,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 10.dp)
-                            .clip(RoundedCornerShape(8.dp)),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!faviconUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = faviconUrl,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = item.author,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = relativeTime(item.pubDate).format(context),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    item.mediaThumbnail?.let { heroUrl ->
+                        Spacer(Modifier.height(12.dp))
+                        AsyncImage(
+                            model = heroUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(240.dp)
+                                .clip(RoundedCornerShape(8.dp)),
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+            val ready = blocks
+            when {
+                ready == null && body != null -> item {
+                    CircularProgressIndicator(Modifier.padding(top = 8.dp))
+                }
+                ready != null -> items(ready.size) { index ->
+                    when (val block = ready[index]) {
+                        is ReaderBlock.Text -> Text(
+                            text = block.content,
+                            style = MaterialTheme.typography.bodyLarge,
+                            lineHeight = 24.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                        is ReaderBlock.Video -> VideoCard(block.url, block.poster)
+                        is ReaderBlock.Image -> AsyncImage(
+                            model = block.url,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillWidth,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp)
+                                .clip(RoundedCornerShape(8.dp)),
+                        )
+                    }
                 }
             }
         }
