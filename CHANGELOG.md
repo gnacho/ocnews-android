@@ -4,6 +4,12 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.12] - 2026-12-04
+
+### Added
+
+- Pinch to zoom in the article reader, like the Nextcloud News app. Zoom goes from 0.8x to 2.5x, the text reflows instead of getting blurry, double tap returns to normal size, and a pinch no longer turns the page.
+
 ## [0.2.10] - 2026-11-16
 
 ### Changed
