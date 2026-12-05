@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -106,6 +107,18 @@ class ReaderZoomGestureTest {
         compose.onNodeWithTag("reader").performTouchInput { swipeLeft() }
         compose.runOnIdle {
             assertTrue("pan should move left, was $before and is ${state.panX}", state.panX < before)
+        }
+    }
+
+    @Test
+    fun oneFingerSwipeReachesTheFarEdge() {
+        val state = setReader()
+        state.applyPinch(centroidX = 500f, zoomFactor = 2f, viewportWidth = 1000f)
+        compose.onNodeWithTag("reader").performTouchInput {
+            swipe(Offset(900f, 1200f), Offset(100f, 1240f), durationMillis = 250)
+        }
+        compose.runOnIdle {
+            assertTrue("pan should reach the content edge, is ${state.panX}", state.panX <= -999f)
         }
     }
 

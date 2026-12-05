@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import kotlin.math.abs
 
 /** The reader is never shrunk: the pinch only magnifies. */
@@ -92,6 +93,11 @@ class ReaderZoomState {
         panX = clampPanX(panX + dx, zoom, viewportWidth)
     }
 
+    /** Used by the fling animation. */
+    fun setPanX(value: Float, viewportWidth: Float) {
+        panX = clampPanX(value, zoom, viewportWidth)
+    }
+
     fun reset() {
         zoom = READER_MIN_ZOOM
         panX = 0f
@@ -114,19 +120,26 @@ fun Modifier.readerPinchZoom(
     viewportHeight: () -> Float,
     onSwipeBlocked: (Boolean) -> Unit,
     onZoomSettled: (Float) -> Unit,
+    onGestureStart: () -> Unit = {},
+    onFling: (Float) -> Unit = {},
 ): Modifier = this
     .pointerInput(Unit) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
+            onGestureStart()
             var pinching = false
             // One finger pans a magnified article, but only once the drag is
             // clearly horizontal, so vertical scrolling keeps working.
             var panning = false
             var dragX = 0f
             var dragY = 0f
+            val velocity = VelocityTracker()
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val pressed = event.changes.count { it.pressed }
+                event.changes.firstOrNull()?.let {
+                    velocity.addPosition(it.uptimeMillis, it.position)
+                }
                 if (pressed == 0) break
                 if (pressed == 1 && state.isZoomed) {
                     val change = event.changes.first()
@@ -135,10 +148,14 @@ fun Modifier.readerPinchZoom(
                     if (!panning) {
                         dragX += dx
                         dragY += dy
-                        panning = abs(dragX) > viewConfiguration.touchSlop &&
-                            abs(dragX) > abs(dragY)
-                    }
-                    if (panning) {
+                        if (abs(dragX) > viewConfiguration.touchSlop && abs(dragX) > abs(dragY)) {
+                            panning = true
+                            // Keep the movement made before the slop was crossed.
+                            state.applyPan(dragX, viewportWidth())
+                            dragX = 0f
+                            change.consume()
+                        }
+                    } else {
                         state.applyPan(dx, viewportWidth())
                         change.consume()
                     }
@@ -165,6 +182,7 @@ fun Modifier.readerPinchZoom(
                 onSwipeBlocked(state.isZoomed)
                 onZoomSettled(state.zoom)
             }
+            if (panning) onFling(velocity.calculateVelocity().x)
         }
     }
     .pointerInput(Unit) {
