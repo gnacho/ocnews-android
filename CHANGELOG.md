@@ -4,6 +4,16 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.18] - 2026-12-05
+
+### Added
+
+- The relative time now reads as a sentence: "hace 3 h" in Spanish and "3 h ago" in English, also for minutes and days.
+
+### Fixed
+
+- With the article magnified, one finger pans it horizontally, so the rest of the line is reachable. The navigation drawer swipe stays disabled while the article is zoomed or being pinched.
+
 ## [0.2.16] - 2026-12-05
 
 ### Fixed
