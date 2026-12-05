@@ -1366,7 +1366,7 @@ private fun ReaderTopBar(
 }
 
 @Composable
-internal fun ReaderPage(
+private fun ReaderPage(
     item: ItemSummary,
     faviconUrl: String?,
     isDark: Boolean,
@@ -1398,13 +1398,10 @@ internal fun ReaderPage(
     // content would never scroll into sight. This restores that range. It is only
     // updated when the pinch ends, so the text is not relaid out on every frame.
     var settledZoom by remember(item.id) { mutableFloatStateOf(1f) }
-    // The anchor is read from here instead of the live state, so the composition
-    // does not run again while the fingers are still pinching.
-    var settledAnchorY by remember(item.id) { mutableFloatStateOf(0f) }
-    val extraTopPx = missingScrollRangeBefore(viewportHeight, settledZoom, settledAnchorY)
-    val extraTop = with(LocalDensity.current) { extraTopPx.toDp() }
+    // Only the end needs room: the next of the article is always reachable because
+    // the scale starts at the top. Updating it does not move the content.
     val extraBottom = with(LocalDensity.current) {
-        missingScrollRangeAfter(viewportHeight, settledZoom, settledAnchorY).toDp()
+        missingScrollRange(viewportHeight, settledZoom).toDp()
     }
     // The extra space at the top shifts the article down, so the list has to move
     // the same amount to stay on the line the reader was looking at.
@@ -1443,11 +1440,6 @@ internal fun ReaderPage(
             null
         }
     }
-    var appliedTopPx by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(extraTopPx) {
-        listState.scrollBy(extraTopPx - appliedTopPx)
-        appliedTopPx = extraTopPx
-    }
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -1459,7 +1451,7 @@ internal fun ReaderPage(
             .graphicsLayer {
                 scaleX = zoomState.zoom
                 scaleY = zoomState.zoom
-                transformOrigin = TransformOrigin(0f, zoomState.anchorY)
+                transformOrigin = TransformOrigin(0f, 0f)
                 translationX = zoomState.panX
                 // Rasterize the article once and scale that bitmap, so the text
                 // is not redrawn at every scale while pinching.
@@ -1470,10 +1462,7 @@ internal fun ReaderPage(
                 viewportWidth = { viewportWidth },
                 viewportHeight = { viewportHeight },
                 onSwipeBlocked = onPinchChange,
-                onZoomSettled = {
-                    settledZoom = it
-                    settledAnchorY = zoomState.anchorY
-                },
+                onZoomSettled = { settledZoom = it },
                 onGestureStart = onGestureStart,
                 onFling = onFling,
                 scrollBy = { delta -> listState.dispatchRawDelta(delta) },
@@ -1489,7 +1478,7 @@ internal fun ReaderPage(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = 12.dp + extraTop,
+            top = 12.dp,
             bottom = 96.dp + extraBottom,
         ),
     ) {
