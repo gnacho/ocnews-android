@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.abs
 
 /** The reader is never shrunk: the pinch only magnifies. */
 const val READER_MIN_ZOOM = 1f
@@ -118,10 +119,30 @@ fun Modifier.readerPinchZoom(
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             var pinching = false
+            // One finger pans a magnified article, but only once the drag is
+            // clearly horizontal, so vertical scrolling keeps working.
+            var panning = false
+            var dragX = 0f
+            var dragY = 0f
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val pressed = event.changes.count { it.pressed }
                 if (pressed == 0) break
+                if (pressed == 1 && state.isZoomed) {
+                    val change = event.changes.first()
+                    val dx = change.position.x - change.previousPosition.x
+                    val dy = change.position.y - change.previousPosition.y
+                    if (!panning) {
+                        dragX += dx
+                        dragY += dy
+                        panning = abs(dragX) > viewConfiguration.touchSlop &&
+                            abs(dragX) > abs(dragY)
+                    }
+                    if (panning) {
+                        state.applyPan(dx, viewportWidth())
+                        change.consume()
+                    }
+                }
                 if (pressed >= 2) {
                     val centroid = event.calculateCentroid(useCurrent = true)
                     // Compose leaves a pointer out of the centroid until it has
