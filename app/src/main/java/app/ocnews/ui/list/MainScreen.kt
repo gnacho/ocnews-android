@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -157,9 +158,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 private val StarGold = Color(0xFFFFB300)
 
@@ -1352,6 +1355,37 @@ private fun ReaderPage(
     // The extra space at the top shifts the article down, so the list has to move
     // the same amount to stay on the line the reader was looking at.
     val listState = rememberLazyListState()
+    // A pan keeps going after the finger lifts, like the vertical scroll does.
+    val scope = rememberCoroutineScope()
+    var flingJob by remember(item.id) { mutableStateOf<Job?>(null) }
+    val onGestureStart: () -> Unit = {
+        flingJob?.cancel()
+        flingJob = null
+    }
+    val onFling: (Float) -> Unit = { velocityX ->
+        flingJob?.cancel()
+        flingJob = if (zoomState.isZoomed && abs(velocityX) > 1f) {
+            scope.launch {
+                // Rough glide distance of a fling, clamped to the content.
+                val target = clampPanX(
+                    zoomState.panX + velocityX * 0.15f,
+                    zoomState.zoom,
+                    viewportWidth,
+                )
+                if (target == zoomState.panX) return@launch
+                animate(
+                    zoomState.panX,
+                    target,
+                    0f,
+                    tween(durationMillis = 300, easing = LinearOutSlowInEasing),
+                ) { value, _ ->
+                    zoomState.setPanX(value, viewportWidth)
+                }
+            }
+        } else {
+            null
+        }
+    }
     var appliedTopPx by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(extraTopPx) {
         listState.scrollBy(extraTopPx - appliedTopPx)
@@ -1377,6 +1411,8 @@ private fun ReaderPage(
                 viewportHeight = { viewportHeight },
                 onSwipeBlocked = onPinchChange,
                 onZoomSettled = { settledZoom = it },
+                onGestureStart = onGestureStart,
+                onFling = onFling,
             ),
         contentPadding = PaddingValues(
             start = 16.dp,
