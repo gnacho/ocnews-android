@@ -66,6 +66,9 @@ fun readerHtml(
           .meta { color: $muted; font-size: 0.8em; margin-bottom: 14px; }
           .hero { width: 100%; height: 200px; object-fit: cover; border-radius: 8px; margin-bottom: 14px; }
           img { max-width: 100%; height: auto; border-radius: 8px; }
+          /* Reserve the space before the picture arrives, so the page does not
+             jump and redraw while images load over a slow feed. */
+          img[width][height], img.hero { min-height: 1px; background: rgba(128,128,128,0.08); }
           a { color: $link; }
           p { margin: 0 0 12px 0; }
           pre, code { font-family: monospace; font-size: 0.9em; }
