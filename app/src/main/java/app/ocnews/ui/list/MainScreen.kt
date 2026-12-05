@@ -100,6 +100,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.focusable
@@ -1404,6 +1405,9 @@ private fun ReaderPage(
                 scaleY = zoomState.zoom
                 transformOrigin = TransformOrigin(0f, zoomState.anchorY)
                 translationX = zoomState.panX
+                // Rasterize the article once and scale that bitmap, so the text
+                // is not redrawn at every scale while pinching.
+                compositingStrategy = CompositingStrategy.Offscreen
             }
             .readerPinchZoom(
                 state = zoomState,
