@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -36,10 +37,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
@@ -120,6 +123,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -343,13 +347,7 @@ fun MainScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             } else if (scope == Scope.All) {
-                                Text(
-                                    text = if (onlyUnread) stringResource(R.string.unread_articles)
-                                    else stringResource(R.string.all_articles),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.clickable { onToggleOnlyUnread() },
-                                )
+                                ScopeTitleChip(onlyUnread = onlyUnread, onToggle = onToggleOnlyUnread)
                             } else {
                                 Text(
                                     scopeLabel(scope, folders),
@@ -596,6 +594,31 @@ private fun FolderOption(label: String, selected: Boolean, onClick: () -> Unit) 
 }
 
 @Composable
+internal fun ScopeTitleChip(onlyUnread: Boolean, onToggle: () -> Unit) {
+    // Reads as a control: the title toggles unread/all.
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClick = onToggle)
+            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+    ) {
+        Text(
+            text = if (onlyUnread) stringResource(R.string.unread_articles)
+            else stringResource(R.string.all_articles),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Icon(
+            imageVector = Icons.Filled.ArrowDropDown,
+            contentDescription = null,
+        )
+    }
+}
+
+@Composable
 private fun DrawerContent(
     folders: List<FolderEntity>,
     feeds: List<FeedEntity>,
@@ -606,19 +629,45 @@ private fun DrawerContent(
     onFeedSettings: (FeedEntity) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().padding(vertical = 8.dp)) {
+    Column(Modifier.fillMaxSize()) {
+        // OpenCloud coloured band with the app identity, so the drawer reads as
+        // part of the suite instead of a bare list.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(Color(0xFFE2BAFF))
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF20434F)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_foreground),
+                        contentDescription = null,
+                        modifier = Modifier.size(52.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF20434F),
+                )
+            }
+        }
         Column(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
         ) {
-            Text(
-                stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            )
             DrawerRow(
                 icon = Icons.Outlined.WatchLater,
                 label = stringResource(R.string.all_articles),
@@ -694,7 +743,7 @@ private fun DrawerRow(
         Spacer(Modifier.width(10.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -702,7 +751,7 @@ private fun DrawerRow(
         if (badge > 0) {
             Text(
                 text = badge.toString(),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -741,7 +790,7 @@ private fun DrawerFeedRow(
         Spacer(Modifier.width(10.dp))
         Text(
             text = feed.title,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -749,7 +798,7 @@ private fun DrawerFeedRow(
         if (feed.unreadCount > 0) {
             Text(
                 text = feed.unreadCount.toString(),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
