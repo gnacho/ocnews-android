@@ -292,8 +292,11 @@ fun MainScreen(
     }
 
 
+    // The drawer swipe would steal the horizontal pan of a magnified article.
+    var readerGesturesBlocked by remember { mutableStateOf(false) }
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = !readerGesturesBlocked,
         drawerContent = {
             ModalDrawerSheet(modifier = Modifier.width(drawerWidth(LocalConfiguration.current.screenWidthDp))) {
                 DrawerContent(
@@ -504,6 +507,7 @@ fun MainScreen(
                     onBack = { readerOpen = false },
                     onToggleRead = onToggleRead,
                     onToggleStarred = onToggleStarred,
+                    onInteractionBlocked = { readerGesturesBlocked = it },
             )
             }
         }
@@ -1087,6 +1091,7 @@ private fun Reader(
     onBack: () -> Unit,
     onToggleRead: (Long, Boolean) -> Unit,
     onToggleStarred: (Long, Boolean) -> Unit,
+    onInteractionBlocked: (Boolean) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     if (items.isEmpty()) {
@@ -1094,8 +1099,14 @@ private fun Reader(
         return
     }
     val pagerState = rememberPagerState(initialPage = initialIndex.coerceIn(0, items.lastIndex)) { items.size }
-    // A pinch on the article must not be read as a page swipe.
-    var pinching by remember { mutableStateOf(false) }
+    // A pinch, or a magnified article, must not be read as a page swipe or as a
+    // drawer swipe: the horizontal drag belongs to the article then.
+    var blockingGestures by remember { mutableStateOf(false) }
+    val setBlocked: (Boolean) -> Unit = { blocked ->
+        blockingGestures = blocked
+        onInteractionBlocked(blocked)
+    }
+    DisposableEffect(Unit) { onDispose { onInteractionBlocked(false) } }
     val current = items.getOrNull(pagerState.currentPage) ?: items.first()
     // Opening an article marks it read, unless the user chose to keep it unread.
     LaunchedEffect(current.id) { onAutoRead(current.id) }
@@ -1162,7 +1173,7 @@ private fun Reader(
                 state = pagerState,
                 modifier = Modifier.weight(1f),
                 key = { page -> items[page].id },
-                userScrollEnabled = !pinching,
+                userScrollEnabled = !blockingGestures,
             ) { page ->
                 val pageItem = items[page]
                 val detail = itemDetails[pageItem.id]
@@ -1180,7 +1191,7 @@ private fun Reader(
                     isDark = isDark,
                     body = fullContent[pageItem.id] ?: detail?.fullBody ?: detail?.body,
                     hideRelated = hideRelated,
-                    onPinchChange = { pinching = it },
+                    onPinchChange = setBlocked,
                 )
             }
         }

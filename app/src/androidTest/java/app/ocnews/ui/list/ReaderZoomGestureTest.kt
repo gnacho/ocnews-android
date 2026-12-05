@@ -99,6 +99,17 @@ class ReaderZoomGestureTest {
     }
 
     @Test
+    fun oneFingerDragPansWhileZoomed() {
+        val state = setReader()
+        state.applyPinch(centroidX = 500f, zoomFactor = 2f, viewportWidth = 1000f)
+        val before = state.panX
+        compose.onNodeWithTag("reader").performTouchInput { swipeLeft() }
+        compose.runOnIdle {
+            assertTrue("pan should move left, was $before and is ${state.panX}", state.panX < before)
+        }
+    }
+
+    @Test
     fun oneFingerSwipeLeavesTheZoomUntouched() {
         val state = setReader()
         state.applyPinch(centroidX = 500f, zoomFactor = 1.4f, viewportWidth = 1000f)
