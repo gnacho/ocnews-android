@@ -123,6 +123,18 @@ class ReaderZoomGestureTest {
     }
 
     @Test
+    fun aSidewaysDragWithSomeVerticalStillPans() {
+        val state = setReader()
+        state.applyPinch(centroidX = 500f, zoomFactor = 2f, viewportWidth = 1000f)
+        compose.onNodeWithTag("reader").performTouchInput {
+            swipe(Offset(900f, 1200f), Offset(300f, 1500f), durationMillis = 250)
+        }
+        compose.runOnIdle {
+            assertTrue("a sideways drag should pan, is ${state.panX}", state.panX <= -999f)
+        }
+    }
+
+    @Test
     fun oneFingerSwipeLeavesTheZoomUntouched() {
         val state = setReader()
         state.applyPinch(centroidX = 500f, zoomFactor = 1.4f, viewportWidth = 1000f)
