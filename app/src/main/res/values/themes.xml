@@ -1,3 +1,8 @@
 <resources>
-    <style name="Theme.Ocnews" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- The window colour follows the system so the app never flashes a light
+         background over a dark theme while a screen is being drawn. -->
+    <style name="Theme.Ocnews" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:colorBackground">@color/window_background</item>
+    </style>
 </resources>
