@@ -129,4 +129,18 @@ class ReaderZoomTest {
         val current = listOf(Offset(400f, 1000f), Offset(600f, 1000f))
         assertEquals(1f, pinchFactor(current, previous), 0.001f)
     }
+
+    @Test
+    fun `moving the fingers sideways gives a pan delta`() {
+        val previous = listOf(Offset(400f, 1000f), Offset(600f, 1000f))
+        val current = listOf(Offset(500f, 1000f), Offset(700f, 1000f))
+        assertEquals(100f, panDeltaX(current, previous), 0.01f)
+    }
+
+    @Test
+    fun `a different number of fingers gives no pan`() {
+        val previous = listOf(Offset(400f, 1000f))
+        val current = listOf(Offset(500f, 1000f), Offset(700f, 1000f))
+        assertEquals(0f, panDeltaX(current, previous), 0.001f)
+    }
 }

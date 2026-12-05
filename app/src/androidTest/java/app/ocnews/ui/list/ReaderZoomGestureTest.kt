@@ -135,6 +135,24 @@ class ReaderZoomGestureTest {
     }
 
     @Test
+    fun twoFingerDragPansWithoutLifting() {
+        val state = setReader()
+        state.applyPinch(centroidX = 500f, zoomFactor = 2f, viewportWidth = 1000f)
+        val before = state.panX
+        compose.onNodeWithTag("reader").performTouchInput {
+            down(0, center - Offset(100f, 0f))
+            down(1, center + Offset(100f, 0f))
+            moveTo(0, center + Offset(100f, 0f), 0L)
+            moveTo(1, center + Offset(300f, 0f), 0L)
+            up(0)
+            up(1)
+        }
+        compose.runOnIdle {
+            assertTrue("both fingers moving should pan, was $before and is ${state.panX}", state.panX > before)
+        }
+    }
+
+    @Test
     fun oneFingerSwipeLeavesTheZoomUntouched() {
         val state = setReader()
         state.applyPinch(centroidX = 500f, zoomFactor = 1.4f, viewportWidth = 1000f)

@@ -20,13 +20,20 @@ import kotlin.math.abs
 const val READER_MIN_ZOOM = 1f
 
 /** Largest magnification, enough to read small print without turning into a crop. */
-const val READER_MAX_ZOOM = 2.5f
+const val READER_MAX_ZOOM = 4f
 
 /**
  * Ratio between the spread of the fingers now and in the previous event we
  * processed. Compose coalesces pointer events, so `previousPosition` is only a
  * fraction of the movement and [calculateZoom] ends up almost at 1 here.
  */
+fun panDeltaX(current: List<Offset>, previous: List<Offset>): Float {
+    if (current.isEmpty() || current.size != previous.size) return 0f
+    val currentCentroid = current.reduce { a, b -> a + b } / current.size.toFloat()
+    val previousCentroid = previous.reduce { a, b -> a + b } / previous.size.toFloat()
+    return currentCentroid.x - previousCentroid.x
+}
+
 fun pinchFactor(current: List<Offset>, previous: List<Offset>): Float {
     if (current.size < 2 || previous.size != current.size) return 1f
     val currentCentroid = current.reduce { a, b -> a + b } / current.size.toFloat()
@@ -151,22 +158,42 @@ fun Modifier.readerPinchZoom(
             var vertical = false
             var dragX = 0f
             var dragY = 0f
-            // Coalesced pointer events only carry a tiny step in previousPosition,
-            // so the spread is measured against the last event we processed.
+            // Compose coalesces pointer events, so previousPosition is only a
+            // fraction of the movement. Every delta is measured against the last
+            // event we processed instead.
             var lastPositions: List<Offset>? = null
             val velocity = VelocityTracker()
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                val pressed = event.changes.count { it.pressed }
-                event.changes.firstOrNull()?.let {
-                    velocity.addPosition(it.uptimeMillis, it.position)
-                }
-                if (pressed == 0) break
-                if (pressed < 2) lastPositions = null
-                if (pressed == 1 && state.isZoomed) {
-                    val change = event.changes.first()
-                    val dx = change.position.x - change.previousPosition.x
-                    val dy = change.position.y - change.previousPosition.y
+                val down = event.changes.filter { it.pressed }
+                val positions = down.map { it.position }
+                if (positions.isEmpty()) break
+                down.firstOrNull()?.let { velocity.addPosition(it.uptimeMillis, it.position) }
+                val previous = lastPositions
+                lastPositions = positions
+
+                if (positions.size >= 2) {
+                    val centroid = event.calculateCentroid(useCurrent = true)
+                    // Compose leaves a pointer out of the centroid until it has
+                    // moved, so the anchor is refreshed until the scale changes.
+                    state.beginPinch(centroid.y, viewportHeight())
+                    if (!pinching) {
+                        pinching = true
+                        onSwipeBlocked(true)
+                    }
+                    if (previous != null && previous.size == positions.size) {
+                        state.applyPinch(
+                            centroidX = centroid.x,
+                            zoomFactor = pinchFactor(positions, previous),
+                            viewportWidth = viewportWidth(),
+                        )
+                        // Moving both fingers sideways pans without lifting them.
+                        state.applyPan(panDeltaX(positions, previous), viewportWidth())
+                    }
+                    event.changes.forEach { it.consume() }
+                } else if (state.isZoomed && previous != null && previous.size == 1) {
+                    val dx = positions[0].x - previous[0].x
+                    val dy = positions[0].y - previous[0].y
                     if (!panning && !vertical) {
                         dragX += dx
                         dragY += dy
@@ -176,36 +203,15 @@ fun Modifier.readerPinchZoom(
                                 // Keep the movement made before the slop was crossed.
                                 state.applyPan(dragX, viewportWidth())
                                 dragX = 0f
-                                change.consume()
+                                down.first().consume()
                             } else {
                                 vertical = true
                             }
                         }
                     } else if (panning) {
                         state.applyPan(dx, viewportWidth())
-                        change.consume()
+                        down.first().consume()
                     }
-                }
-                if (pressed >= 2) {
-                    val centroid = event.calculateCentroid(useCurrent = true)
-                    // Compose leaves a pointer out of the centroid until it has
-                    // moved, so the anchor is refreshed until the scale changes.
-                    state.beginPinch(centroid.y, viewportHeight())
-                    if (!pinching) {
-                        pinching = true
-                        onSwipeBlocked(true)
-                    }
-                    val positions = event.changes.map { it.position }
-                    val previousPositions = lastPositions ?: event.changes.map { it.previousPosition }
-                    val factor = pinchFactor(positions, previousPositions)
-                    lastPositions = positions
-                    state.applyPinch(
-                        centroidX = centroid.x,
-                        zoomFactor = factor,
-                        viewportWidth = viewportWidth(),
-                    )
-                    state.applyPan(event.calculatePan().x, viewportWidth())
-                    event.changes.forEach { it.consume() }
                 }
             }
             if (pinching) {
