@@ -84,22 +84,6 @@ class ReaderZoomGestureTest {
     }
 
     @Test
-    fun pinchAnchorsVerticallyAtTheFingers() {
-        val state = setReader()
-        compose.onNodeWithTag("reader").performTouchInput {
-            pinch(
-                start0 = center - Offset(80f, 600f),
-                end0 = center - Offset(320f, 600f),
-                start1 = center + Offset(80f, 600f),
-                end1 = center + Offset(320f, 600f),
-            )
-        }
-        compose.runOnIdle {
-            assertTrue("anchor should follow the fingers, got ${state.anchorY}", state.anchorY > 0.4f)
-        }
-    }
-
-    @Test
     fun oneFingerDragPansWhileZoomed() {
         val state = setReader()
         state.applyPinch(centroidX = 500f, zoomFactor = 2f, viewportWidth = 1000f)

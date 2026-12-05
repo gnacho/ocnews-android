@@ -64,43 +64,12 @@ class ReaderZoomTest {
     }
 
     @Test
-    fun `the scroll range grows with the magnification at the top of the article`() {
-        assertEquals(0f, missingScrollRangeAfter(2000f, 1f, 0f), 0.001f)
-        assertEquals(1000f, missingScrollRangeAfter(2000f, 2f, 0f), 0.001f)
-        assertEquals(1200f, missingScrollRangeAfter(2000f, 2.5f, 0f), 0.001f)
-        assertEquals(0f, missingScrollRangeAfter(0f, 2f, 0f), 0.001f)
-    }
-
-    @Test
-    fun `anchoring in the middle splits the missing range between both ends`() {
-        assertEquals(500f, missingScrollRangeBefore(2000f, 2f, 0.5f), 0.001f)
-        assertEquals(500f, missingScrollRangeAfter(2000f, 2f, 0.5f), 0.001f)
-        assertEquals(750f, missingScrollRangeBefore(2000f, 2f, 0.75f), 0.001f)
-        assertEquals(250f, missingScrollRangeAfter(2000f, 2f, 0.75f), 0.001f)
-    }
-
-    @Test
-    fun `the pinch fixes the vertical anchor at the fingers`() {
-        val state = ReaderZoomState()
-        state.beginPinch(centroidY = 1500f, viewportHeight = 2000f)
-        assertEquals(0.75f, state.anchorY, 0.001f)
-    }
-
-    @Test
-    fun `a second pinch keeps the first anchor`() {
-        val state = ReaderZoomState()
-        state.beginPinch(centroidY = 1500f, viewportHeight = 2000f)
-        state.applyPinch(centroidX = 500f, zoomFactor = 2f, viewportWidth = 1000f)
-        state.beginPinch(centroidY = 200f, viewportHeight = 2000f)
-        assertEquals(0.75f, state.anchorY, 0.001f)
-    }
-
-    @Test
-    fun `reset clears the anchor`() {
-        val state = ReaderZoomState()
-        state.beginPinch(centroidY = 1500f, viewportHeight = 2000f)
-        state.reset()
-        assertEquals(0f, state.anchorY, 0.001f)
+    fun `the scroll range grows with the magnification`() {
+        assertEquals(0f, missingScrollRange(2000f, 1f), 0.001f)
+        assertEquals(1000f, missingScrollRange(2000f, 2f), 0.001f)
+        assertEquals(1200f, missingScrollRange(2000f, 2.5f), 0.001f)
+        assertEquals(1500f, missingScrollRange(2000f, 4f), 0.001f)
+        assertEquals(0f, missingScrollRange(0f, 2f), 0.001f)
     }
 
     @Test
@@ -142,5 +111,14 @@ class ReaderZoomTest {
         val previous = listOf(Offset(400f, 1000f))
         val current = listOf(Offset(500f, 1000f), Offset(700f, 1000f))
         assertEquals(0f, panDeltaX(current, previous), 0.001f)
+    }
+
+    @Test
+    fun `zooming keeps the line under the fingers`() {
+        // Zooming in around a point below the top scrolls the list forward.
+        assertEquals(600f, focalScrollDelta(1200f, 1f, 2f), 0.01f)
+        assertEquals(300f, focalScrollDelta(1200f, 2f, 4f), 0.01f)
+        assertEquals(-300f, focalScrollDelta(1200f, 4f, 2f), 0.01f)
+        assertEquals(0f, focalScrollDelta(1200f, 2f, 2f), 0.01f)
     }
 }
