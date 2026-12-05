@@ -4,6 +4,12 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.22] - 2026-12-05
+
+### Fixed
+
+- The pinch zoom and the horizontal pan were fighting for the same drag: a sideways gesture with a slight vertical arc could be taken by the scroll, so the article moved both ways and the pan felt weak. The axis is now decided once per gesture, like a scroll: more horizontal pans the magnified article, more vertical scrolls it.
+
 ## [0.2.20] - 2026-12-05
 
 ### Fixed
