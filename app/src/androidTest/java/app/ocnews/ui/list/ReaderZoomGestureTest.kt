@@ -153,6 +153,64 @@ class ReaderZoomGestureTest {
     }
 
     @Test
+    fun verticalDragScrollsWhileZoomed() {
+        val state = ReaderZoomState()
+        val scrolled = mutableListOf<Float>()
+        compose.setContent {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .testTag("reader")
+                    .readerPinchZoom(
+                        state = state,
+                        viewportWidth = { 1000f },
+                        viewportHeight = { 2000f },
+                        onSwipeBlocked = {},
+                        onZoomSettled = {},
+                        scrollBy = { scrolled.add(it) },
+                    ),
+            ) {
+                Text("text")
+            }
+        }
+        state.applyPinch(centroidX = 500f, zoomFactor = 2f, viewportWidth = 1000f)
+        compose.onNodeWithTag("reader").performTouchInput { swipe(Offset(500f, 1600f), Offset(520f, 600f)) }
+        compose.runOnIdle {
+            assertTrue("dragging up should scroll, got ${scrolled.sum()}", scrolled.sum() > 100f)
+        }
+    }
+
+    @Test
+    fun diagonalDragMovesBothAxes() {
+        val state = ReaderZoomState()
+        val scrolled = mutableListOf<Float>()
+        compose.setContent {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .testTag("reader")
+                    .readerPinchZoom(
+                        state = state,
+                        viewportWidth = { 1000f },
+                        viewportHeight = { 2000f },
+                        onSwipeBlocked = {},
+                        onZoomSettled = {},
+                        scrollBy = { scrolled.add(it) },
+                    ),
+            ) {
+                Text("text")
+            }
+        }
+        state.applyPinch(centroidX = 500f, zoomFactor = 2f, viewportWidth = 1000f)
+        val before = state.panX
+        compose.onNodeWithTag("reader").performTouchInput { swipe(Offset(900f, 1600f), Offset(300f, 600f)) }
+        compose.runOnIdle {
+            assertTrue("sideways part should pan, was $before and is ${state.panX}", state.panX < before)
+            assertTrue("vertical part should scroll, got ${scrolled.sum()}", scrolled.sum() > 100f)
+        }
+    }
+
+    @Test
     fun oneFingerSwipeLeavesTheZoomUntouched() {
         val state = setReader()
         state.applyPinch(centroidX = 500f, zoomFactor = 1.4f, viewportWidth = 1000f)

@@ -27,6 +27,13 @@ const val READER_MAX_ZOOM = 4f
  * processed. Compose coalesces pointer events, so `previousPosition` is only a
  * fraction of the movement and [calculateZoom] ends up almost at 1 here.
  */
+fun panDeltaY(current: List<Offset>, previous: List<Offset>): Float {
+    if (current.isEmpty() || current.size != previous.size) return 0f
+    val currentCentroid = current.reduce { a, b -> a + b } / current.size.toFloat()
+    val previousCentroid = previous.reduce { a, b -> a + b } / previous.size.toFloat()
+    return currentCentroid.y - previousCentroid.y
+}
+
 fun panDeltaX(current: List<Offset>, previous: List<Offset>): Float {
     if (current.isEmpty() || current.size != previous.size) return 0f
     val currentCentroid = current.reduce { a, b -> a + b } / current.size.toFloat()
@@ -144,23 +151,18 @@ fun Modifier.readerPinchZoom(
     onZoomSettled: (Float) -> Unit,
     onGestureStart: () -> Unit = {},
     onFling: (Float) -> Unit = {},
+    scrollBy: (Float) -> Unit = {},
+    onVerticalFling: (Float) -> Unit = {},
 ): Modifier = this
     .pointerInput(Unit) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             onGestureStart()
             var pinching = false
-            // One finger pans a magnified article, but only once the drag is
-            // clearly horizontal, so vertical scrolling keeps working.
-            // The axis is decided once per gesture: a sideways drag must never
-            // become a scroll, and a vertical one must never pan.
             var panning = false
-            var vertical = false
-            var dragX = 0f
-            var dragY = 0f
-            // Compose coalesces pointer events, so previousPosition is only a
+            // Compose coalesces pointer events, so previousPosition only carries a
             // fraction of the movement. Every delta is measured against the last
-            // event we processed instead.
+            // event we processed.
             var lastPositions: List<Offset>? = null
             val velocity = VelocityTracker()
             while (true) {
@@ -171,6 +173,7 @@ fun Modifier.readerPinchZoom(
                 down.firstOrNull()?.let { velocity.addPosition(it.uptimeMillis, it.position) }
                 val previous = lastPositions
                 lastPositions = positions
+                val samePointers = previous != null && previous.size == positions.size
 
                 if (positions.size >= 2) {
                     val centroid = event.calculateCentroid(useCurrent = true)
@@ -181,44 +184,35 @@ fun Modifier.readerPinchZoom(
                         pinching = true
                         onSwipeBlocked(true)
                     }
-                    if (previous != null && previous.size == positions.size) {
+                    if (samePointers) {
                         state.applyPinch(
                             centroidX = centroid.x,
                             zoomFactor = pinchFactor(positions, previous),
                             viewportWidth = viewportWidth(),
                         )
-                        // Moving both fingers sideways pans without lifting them.
-                        state.applyPan(panDeltaX(positions, previous), viewportWidth())
                     }
+                }
+                if (state.isZoomed && samePointers) {
+                    // Free pan in both axes, without lifting the fingers. The
+                    // vertical part is a scroll, so the list keeps composing and
+                    // the article follows the fingers one to one.
+                    state.applyPan(panDeltaX(positions, previous), viewportWidth())
+                    scrollBy(-panDeltaY(positions, previous) / state.zoom)
+                    panning = true
+                }
+                if (panning || positions.size >= 2) {
                     event.changes.forEach { it.consume() }
-                } else if (state.isZoomed && previous != null && previous.size == 1) {
-                    val dx = positions[0].x - previous[0].x
-                    val dy = positions[0].y - previous[0].y
-                    if (!panning && !vertical) {
-                        dragX += dx
-                        dragY += dy
-                        if (abs(dragX) > viewConfiguration.touchSlop || abs(dragY) > viewConfiguration.touchSlop) {
-                            if (abs(dragX) > abs(dragY)) {
-                                panning = true
-                                // Keep the movement made before the slop was crossed.
-                                state.applyPan(dragX, viewportWidth())
-                                dragX = 0f
-                                down.first().consume()
-                            } else {
-                                vertical = true
-                            }
-                        }
-                    } else if (panning) {
-                        state.applyPan(dx, viewportWidth())
-                        down.first().consume()
-                    }
                 }
             }
             if (pinching) {
                 onSwipeBlocked(state.isZoomed)
                 onZoomSettled(state.zoom)
             }
-            if (panning) onFling(velocity.calculateVelocity().x)
+            if (panning) {
+                val velocityPx = velocity.calculateVelocity()
+                onFling(velocityPx.x)
+                onVerticalFling(-velocityPx.y / state.zoom)
+            }
         }
     }
     .pointerInput(Unit) {
