@@ -2,6 +2,9 @@ package app.ocnews.ui.list
 
 import android.content.Intent
 import android.net.Uri
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -1027,103 +1030,6 @@ private fun ArticleRow(
 }
 
 // Videos play inline with ExoPlayer. The poster is shown until the user taps it.
-@Composable
-private fun VideoCard(url: String, poster: String?) {
-    val context = LocalContext.current
-    var playing by remember(url) { mutableStateOf(false) }
-    var failed by remember(url) { mutableStateOf(false) }
-    val player = remember(url) {
-        ExoPlayer.Builder(context).build().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .build(),
-                true,
-            )
-            setMediaItem(MediaItem.fromUri(url))
-            prepare()
-        }
-    }
-    DisposableEffect(url) {
-        onDispose {
-            player.release()
-        }
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .padding(bottom = 10.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color.Black),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (playing && !failed) {
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        this.player = player
-                        useController = true
-                        setShowNextButton(false)
-                        setShowPreviousButton(false)
-                    }
-                },
-                update = { view -> view.player = player },
-                modifier = Modifier.fillMaxSize(),
-            )
-            LaunchedEffect(player) {
-                player.addListener(
-                    object : Player.Listener {
-                        override fun onPlayerError(error: PlaybackException) {
-                            failed = true
-                        }
-                    }
-                )
-            }
-        } else {
-            if (poster != null) {
-                AsyncImage(
-                    model = poster,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            IconButton(
-                onClick = {
-                    if (failed) {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        }
-                    } else {
-                        playing = true
-                        player.play()
-                    }
-                },
-                modifier = Modifier.size(72.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(56.dp),
-                )
-            }
-            if (failed) {
-                Text(
-                    text = stringResource(R.string.video_playback_failed),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(8.dp),
-                )
-            }
-        }
-    }
-}
-
 private const val READ_ALPHA = 0.55f
 
 @Composable
@@ -1231,7 +1137,6 @@ private fun Reader(
             ) { page ->
                 val pageItem = items[page]
                 val detail = itemDetails[pageItem.id]
-                val favicon = feeds.firstOrNull { it.id == pageItem.feedId }?.faviconLink
                 LaunchedEffect(pageItem.id) {
                     onLoadDetail(pageItem.id)
                     // Feeds marked in their settings get the full text on open.
@@ -1241,11 +1146,11 @@ private fun Reader(
                 }
                 ReaderPage(
                     item = pageItem,
-                    faviconUrl = favicon,
                     isDark = isDark,
                     body = fullContent[pageItem.id] ?: detail?.fullBody ?: detail?.body,
                     hideRelated = hideRelated,
-                    onPinchChange = setBlocked,
+                    serverUrl = serverUrl,
+                    onBlockSwipes = setBlocked,
                 )
             }
         }
@@ -1368,339 +1273,94 @@ private fun ReaderTopBar(
 @Composable
 private fun ReaderPage(
     item: ItemSummary,
-    faviconUrl: String?,
     isDark: Boolean,
     body: String?,
     hideRelated: Boolean,
-    onPinchChange: (Boolean) -> Unit,
+    serverUrl: String,
+    onBlockSwipes: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
-    val linkColor = MaterialTheme.colorScheme.primary
-    // The body becomes a list of text and image blocks, in document order, so it
-    // is laid out lazily and the images stay where the article puts them.
-    // Parsing HTML takes hundreds of milliseconds, so keep it off the main thread.
-    val blocks by produceState<List<ReaderBlock>?>(
-        initialValue = null,
-        body,
-        linkColor,
-        hideRelated,
-    ) {
-        value = body?.let { html ->
-            withContext(Dispatchers.Default) { htmlToBlocks(html, linkColor, hideRelated) }
-        }
-    }
-    // Pinching magnifies the drawn layer, so the gesture follows the fingers
-    // instead of relaying out the text on every frame. Each article keeps its own zoom.
-    val zoomState = remember(item.id) { ReaderZoomState() }
-    var viewportWidth by remember { mutableFloatStateOf(0f) }
-    var viewportHeight by remember { mutableFloatStateOf(0f) }
-    // The layer is scaled after the list draws its viewport, so part of the
-    // content would never scroll into sight. This restores that range. It is only
-    // updated when the pinch ends, so the text is not relaid out on every frame.
-    var settledZoom by remember(item.id) { mutableFloatStateOf(1f) }
-    // Only the end needs room: the next of the article is always reachable because
-    // the scale starts at the top. Updating it does not move the content.
-    val extraBottom = with(LocalDensity.current) {
-        missingScrollRange(viewportHeight, settledZoom).toDp()
-    }
-    // The extra space at the top shifts the article down, so the list has to move
-    // the same amount to stay on the line the reader was looking at.
-    val listState = rememberLazyListState()
-    // A pan keeps going after the finger lifts, like the vertical scroll does.
-    val scope = rememberCoroutineScope()
-    var flingJob by remember(item.id) { mutableStateOf<Job?>(null) }
-    var scrollFlingJob by remember(item.id) { mutableStateOf<Job?>(null) }
-    val onGestureStart: () -> Unit = {
-        flingJob?.cancel()
-        flingJob = null
-        scrollFlingJob?.cancel()
-        scrollFlingJob = null
-    }
-    val onFling: (Float) -> Unit = { velocityX ->
-        flingJob?.cancel()
-        flingJob = if (zoomState.isZoomed && abs(velocityX) > 1f) {
-            scope.launch {
-                // Rough glide distance of a fling, clamped to the content.
-                val target = clampPanX(
-                    zoomState.panX + velocityX * 0.15f,
-                    zoomState.zoom,
-                    viewportWidth,
-                )
-                if (target == zoomState.panX) return@launch
-                animate(
-                    zoomState.panX,
-                    target,
-                    0f,
-                    tween(durationMillis = 300, easing = LinearOutSlowInEasing),
-                ) { value, _ ->
-                    zoomState.setPanX(value, viewportWidth)
-                }
-            }
-        } else {
-            null
-        }
-    }
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .onSizeChanged {
-                viewportWidth = it.width.toFloat()
-                viewportHeight = it.height.toFloat()
-            }
-            .graphicsLayer {
-                scaleX = zoomState.zoom
-                scaleY = zoomState.zoom
-                transformOrigin = TransformOrigin(0f, 0f)
-                translationX = zoomState.panX
-                // Rasterize the article once and scale that bitmap, so the text
-                // is not redrawn at every scale while pinching.
-                compositingStrategy = CompositingStrategy.Offscreen
-            }
-            .readerPinchZoom(
-                state = zoomState,
-                viewportWidth = { viewportWidth },
-                viewportHeight = { viewportHeight },
-                onSwipeBlocked = onPinchChange,
-                onZoomSettled = { settledZoom = it },
-                onGestureStart = onGestureStart,
-                onFling = onFling,
-                scrollBy = { delta -> listState.dispatchRawDelta(delta) },
-                onVerticalFling = { velocityY ->
-                    scrollFlingJob?.cancel()
-                    scrollFlingJob = if (zoomState.isZoomed && abs(velocityY) > 1f) {
-                        scope.launch { listState.animateScrollBy(velocityY) }
-                    } else {
-                        null
-                    }
-                },
-            ),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 12.dp,
-            bottom = 96.dp + extraBottom,
-        ),
-    ) {
-        item {
-            Column {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 26.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (!faviconUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = faviconUrl,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(
-                        text = item.author,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = relativeTime(item.pubDate).format(context),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-                item.mediaThumbnail?.let { heroUrl ->
-                    Spacer(Modifier.height(12.dp))
-                    AsyncImage(
-                        model = heroUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(240.dp)
-                            .clip(RoundedCornerShape(8.dp)),
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
-            }
-        }
-        val ready = blocks
-        when {
-            ready == null && body != null -> item {
-                CircularProgressIndicator(Modifier.padding(top = 8.dp))
-            }
-            ready != null -> items(ready.size) { index ->
-                when (val block = ready[index]) {
-                    is ReaderBlock.Text -> Text(
-                        text = block.content,
-                        style = MaterialTheme.typography.bodyLarge,
-                        lineHeight = 24.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                    is ReaderBlock.Video -> VideoCard(block.url, block.poster)
-                    is ReaderBlock.Image -> AsyncImage(
-                        model = block.url,
-                        contentDescription = null,
-                        contentScale = ContentScale.FillWidth,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 10.dp)
-                            .clip(RoundedCornerShape(8.dp)),
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun Char.isVisibleChar(): Boolean = !isWhitespace() && this != '\u00A0'
-
-// Source of a <video> tag, either in its attributes or in a nested <source>.
-private fun videoSource(attrs: String, inner: String): String? {
-    val src = Regex("""src\s*=\s*[\"']([^\"']+)[\"']""", RegexOption.IGNORE_CASE)
-    val raw = src.find(attrs)?.groupValues?.getOrNull(1)
-        ?: src.find(inner)?.groupValues?.getOrNull(1)
-        ?: return null
-    return unpackImageUrl(raw)
-}
-
-private sealed interface ReaderBlock {
-    // card blocks are boilerplate: a label plus a link, whatever the wording.
-    data class Text(val content: AnnotatedString, val card: Boolean = false) : ReaderBlock
-    data class Image(val url: String) : ReaderBlock
-    // Video embeds cannot play inline yet, so they show a poster and open outside.
-    data class Video(val url: String, val poster: String?) : ReaderBlock
-}
-
-// Turns the article HTML into text and image blocks in document order, so the
-// images are rendered where the article places them.
-private fun htmlToBlocks(html: String, linkColor: Color, hideRelated: Boolean): List<ReaderBlock> {
-    // Cards are removed from the HTML first: they come glued to the next
-    // paragraph, so block-level filtering cannot see them whole.
-    val source = if (hideRelated) stripCardLinkRuns(html) else html
-    val imgTag = Regex("""<img[^>]*>""", RegexOption.IGNORE_CASE)
-    val srcAttr = Regex("""src\s*=\s*[\"']([^\"']+)[\"']""", RegexOption.IGNORE_CASE)
-    val posterAttr = Regex("""poster\s*=\s*[\"']([^\"']+)[\"']""", RegexOption.IGNORE_CASE)
-    val result = mutableListOf<ReaderBlock>()
-
-    // Videos are pulled out first: feed readability sometimes keeps the <video> tag.
-    val videos = mutableListOf<Triple<IntRange, String, String?>>()
-    for (match in Regex("""(?is)<video\b([^>]*)>(.*?)</video>""").findAll(source)) {
-        val url = videoSource(match.groupValues[1], match.groupValues[2]) ?: continue
-        val poster = posterAttr.find(match.groupValues[1])?.groupValues?.getOrNull(1)
-            ?.let { unpackImageUrl(it) }
-        videos.add(Triple(match.range, url, poster))
-    }
-    for (match in Regex("""(?is)<video\b([^>]*)/>""").findAll(source)) {
-        if (videos.any { match.range.first in it.first }) continue
-        val url = videoSource(match.groupValues[1], "") ?: continue
-        val poster = posterAttr.find(match.groupValues[1])?.groupValues?.getOrNull(1)
-            ?.let { unpackImageUrl(it) }
-        videos.add(Triple(match.range, url, poster))
-    }
-    val videoAt = videos.sortedBy { it.first.first }
-
-    fun addText(chunk: String) {
-        for (part in splitHtmlBlocks(chunk)) {
-            val text = htmlToAnnotated(part, linkColor)
-            // Html.fromHtml pads blocks with newlines and empty paragraphs come as
-            // &nbsp;, so trim the visible range to avoid blank gaps.
-            val start = text.indexOfFirst { it.isVisibleChar() }
-            if (start < 0) continue
-            val end = text.indexOfLast { it.isVisibleChar() }
-            result.add(
-                ReaderBlock.Text(
-                    content = text.subSequence(start, end + 1),
-                    card = isCardBlock(part),
-                )
+    val fontScale = LocalDensity.current.fontScale
+    val meta = relativeTime(item.pubDate).format(context)
+    val html = remember(item.id, body, isDark, fontScale, hideRelated, meta) {
+        body?.let {
+            readerHtml(
+                title = item.title,
+                author = item.author,
+                meta = meta,
+                heroUrl = item.imageUrl,
+                body = it,
+                isDark = isDark,
+                fontPx = 18f * fontScale,
+                hideRelated = hideRelated,
             )
         }
     }
-
-    data class Media(val start: Int, val end: Int, val block: ReaderBlock)
-
-    val media = mutableListOf<Media>()
-    for (video in videoAt) {
-        media.add(
-            Media(video.first.first, video.first.last + 1, ReaderBlock.Video(video.second, video.third))
-        )
+    if (html == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            CircularProgressIndicator(Modifier.padding(top = 8.dp))
+        }
+        return
     }
-    for (match in imgTag.findAll(source)) {
-        if (videoAt.any { match.range.first in it.first }) continue
-        val src = srcAttr.find(match.value)?.groupValues?.getOrNull(1) ?: continue
-        media.add(Media(match.range.first, match.range.last + 1, ReaderBlock.Image(unpackImageUrl(src))))
-    }
-    media.sortBy { it.start }
-
-    var cursor = 0
-    for (element in media) {
-        if (element.start < cursor) continue
-        if (element.start > cursor) addText(source.substring(cursor, element.start))
-        result.add(element.block)
-        cursor = element.end
-    }
-    if (cursor < source.length) addText(source.substring(cursor))
-    if (!hideRelated) return result
-    // Sites append a "you may also like" block at the end; drop the heading and
-    // everything after it.
-    val cut = result.indexOfFirst { block ->
-        block is ReaderBlock.Text && isRelatedHeading(block.content.text)
-    }
-    val kept = if (cut >= 0) result.subList(0, cut) else result
-    return kept.filterNot { block ->
-        block is ReaderBlock.Text &&
-            // Single-line cross references such as "En Xataka | <other article>",
-            // and cards (label plus link) wherever the site places them.
-            (isRelatedLink(block.content.text) || block.card)
-    }
-}
-
-// Splits an article body on block-level closing tags so each paragraph can be
-// parsed and laid out on its own. Inline tags and <br> stay inside a block.
-private fun splitHtmlBlocks(html: String): List<String> {
-    val marked = Regex("""(?i)</p>|</div>|</h[1-6]>|</li>|</blockquote>|</td>|</tr>""")
-        .replace(html) { match -> match.value + "\u0000" }
-    return marked.split("\u0000").map { it.trim() }.filter { it.isNotEmpty() }
-}
-
-// Converts a HTML fragment into a Compose AnnotatedString keeping bold, italic,
-// underline and links; images are handled separately as ReaderBlock.Image.
-private fun htmlToAnnotated(html: String, linkColor: Color): AnnotatedString {
-    val spanned = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY)
-    return buildAnnotatedString {
-        append(spanned.toString())
-        for (span in spanned.getSpans(0, spanned.length, Any::class.java)) {
-            val start = spanned.getSpanStart(span).coerceAtLeast(0)
-            val end = spanned.getSpanEnd(span).coerceAtMost(spanned.length)
-            if (end <= start) continue
-            when (span) {
-                is android.text.style.StyleSpan -> {
-                    val bold = span.style and android.graphics.Typeface.BOLD != 0
-                    val italic = span.style and android.graphics.Typeface.ITALIC != 0
-                    addStyle(
-                        SpanStyle(
-                            fontWeight = if (bold) FontWeight.Bold else null,
-                            fontStyle = if (italic) FontStyle.Italic else null,
-                        ),
-                        start,
-                        end,
+    var webView by remember(item.id) { mutableStateOf<WebView?>(null) }
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { ctx ->
+            WebView(ctx).apply {
+                // The body is sanitized by the backend: no scripts are needed, and
+                // the page must not reach the file system.
+                settings.javaScriptEnabled = false
+                settings.domStorageEnabled = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                // Native pinch zoom, the way the Nextcloud News app does it.
+                settings.setSupportZoom(true)
+                settings.builtInZoomControls = true
+                settings.displayZoomControls = false
+                settings.loadWithOverviewMode = false
+                settings.useWideViewPort = true
+                isVerticalScrollBarEnabled = false
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean {
+                        val url = request.url
+                        // Article images are signed proxy paths of this server and
+                        // load in place; anything else leaves the app.
+                        if (url.path?.contains("/img") == true) return false
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                        return true
+                    }
+                }
+                setOnTouchListener { view, _ ->
+                    val current = view as WebView
+                    // While the magnified page can pan sideways the pager and the
+                    // drawer must not take the drag.
+                    onBlockSwipes(
+                        current.canScrollHorizontally(-1) || current.canScrollHorizontally(1),
                     )
+                    false
                 }
-                is android.text.style.URLSpan -> {
-                    addLink(LinkAnnotation.Url(span.url), start, end)
-                    addStyle(SpanStyle(color = linkColor), start, end)
-                }
+                webView = this
             }
+        },
+        update = { web ->
+            if (web.tag != html) {
+                web.tag = html
+                web.loadDataWithBaseURL(serverUrl, html, "text/html", "utf-8", null)
+            }
+        },
+    )
+    DisposableEffect(item.id) {
+        onDispose {
+            webView?.let { view ->
+                view.stopLoading()
+                view.destroy()
+            }
+            webView = null
+            onBlockSwipes(false)
         }
     }
 }

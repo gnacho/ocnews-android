@@ -1,0 +1,87 @@
+package app.ocnews.ui.list
+
+import app.ocnews.util.stripCardLinkRuns
+
+private const val LIGHT_BACKGROUND = "#FFFFFF"
+private const val LIGHT_TEXT = "#1B1B1B"
+private const val LIGHT_MUTED = "#5F6368"
+private const val LIGHT_LINK = "#6B4FBB"
+private const val DARK_BACKGROUND = "#000000"
+private const val DARK_TEXT = "#E6E1E5"
+private const val DARK_MUTED = "#A8A2AB"
+private const val DARK_LINK = "#D0BCFF"
+
+private fun String.escapeHtml(): String = buildString(length) {
+    for (c in this@escapeHtml) {
+        when (c) {
+            '&' -> append("&amp;")
+            '<' -> append("&lt;")
+            '>' -> append("&gt;")
+            '"' -> append("&quot;")
+            '\'' -> append("&#39;")
+            else -> append(c)
+        }
+    }
+}
+
+/**
+ * Full document for the article WebView. The body is already sanitized by the
+ * backend, so JavaScript is not needed to show it. Zoom is native: the viewport
+ * must not forbid scaling.
+ */
+fun readerHtml(
+    title: String,
+    author: String,
+    meta: String,
+    heroUrl: String?,
+    body: String,
+    isDark: Boolean,
+    fontPx: Float,
+    hideRelated: Boolean,
+): String {
+    val source = if (hideRelated) stripCardLinkRuns(body) else body
+    val background = if (isDark) DARK_BACKGROUND else LIGHT_BACKGROUND
+    val text = if (isDark) DARK_TEXT else LIGHT_TEXT
+    val muted = if (isDark) DARK_MUTED else LIGHT_MUTED
+    val link = if (isDark) DARK_LINK else LIGHT_LINK
+    return """
+        <!doctype html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+          * { box-sizing: border-box; }
+          html, body { margin: 0; padding: 0; background: $background; }
+          body {
+            color: $text;
+            font-family: -apple-system, Roboto, "Noto Sans", sans-serif;
+            font-size: ${fontPx}px;
+            line-height: 1.55;
+            padding: 12px 16px 96px 16px;
+            word-wrap: break-word;
+            overflow-wrap: anywhere;
+          }
+          h1 { font-size: 1.35em; line-height: 1.25; margin: 4px 0 6px 0; }
+          .meta { color: $muted; font-size: 0.8em; margin-bottom: 14px; }
+          .hero { width: 100%; height: 200px; object-fit: cover; border-radius: 8px; margin-bottom: 14px; }
+          img { max-width: 100%; height: auto; border-radius: 8px; }
+          a { color: $link; }
+          p { margin: 0 0 12px 0; }
+          pre, code { font-family: monospace; font-size: 0.9em; }
+          pre { white-space: pre-wrap; }
+          blockquote { margin: 0 0 12px 0; padding-left: 12px; border-left: 3px solid $muted; color: $muted; }
+          table { width: 100%; border-collapse: collapse; }
+          td, th { border: 1px solid $muted; padding: 4px; }
+          iframe, video { max-width: 100%; }
+        </style>
+        </head>
+        <body>
+          <h1>${title.escapeHtml()}</h1>
+          <div class="meta">${author.escapeHtml()} · ${meta.escapeHtml()}</div>
+          ${if (heroUrl.isNullOrBlank()) "" else """<img class="hero" src="${heroUrl.escapeHtml()}">"""}
+          $source
+        </body>
+        </html>
+    """.trimIndent()
+}
