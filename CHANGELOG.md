@@ -4,6 +4,12 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.20] - 2026-12-05
+
+### Fixed
+
+- The horizontal pan of a magnified article glides after the finger lifts, like the vertical scroll, and keeps the stretch dragged before the gesture was recognised. Sideways movement no longer feels shorter and stickier than the scroll.
+
 ## [0.2.18] - 2026-12-05
 
 ### Added
