@@ -1,5 +1,6 @@
 package app.ocnews.ui.list
 
+import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -100,5 +101,32 @@ class ReaderZoomTest {
         state.beginPinch(centroidY = 1500f, viewportHeight = 2000f)
         state.reset()
         assertEquals(0f, state.anchorY, 0.001f)
+    }
+
+    @Test
+    fun `the pinch factor follows the fingers`() {
+        val previous = listOf(Offset(500f, 1000f), Offset(580f, 1000f))
+        val current = listOf(Offset(485f, 1000f), Offset(594f, 1000f))
+        assertEquals(108.8f / 80f, pinchFactor(current, previous), 0.01f)
+    }
+
+    @Test
+    fun `fingers that do not move give no zoom`() {
+        val previous = listOf(Offset(500f, 1000f), Offset(580f, 1000f))
+        assertEquals(1f, pinchFactor(previous, previous), 0.001f)
+    }
+
+    @Test
+    fun `a single finger cannot zoom`() {
+        val previous = listOf(Offset(500f, 1000f))
+        val current = listOf(Offset(600f, 1000f))
+        assertEquals(1f, pinchFactor(current, previous), 0.001f)
+    }
+
+    @Test
+    fun `fingers stacked on one point give no zoom`() {
+        val previous = listOf(Offset(500f, 1000f), Offset(500f, 1000f))
+        val current = listOf(Offset(400f, 1000f), Offset(600f, 1000f))
+        assertEquals(1f, pinchFactor(current, previous), 0.001f)
     }
 }

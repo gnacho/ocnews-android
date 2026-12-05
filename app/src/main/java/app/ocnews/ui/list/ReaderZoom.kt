@@ -4,13 +4,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -21,6 +21,21 @@ const val READER_MIN_ZOOM = 1f
 
 /** Largest magnification, enough to read small print without turning into a crop. */
 const val READER_MAX_ZOOM = 2.5f
+
+/**
+ * Ratio between the spread of the fingers now and in the previous event we
+ * processed. Compose coalesces pointer events, so `previousPosition` is only a
+ * fraction of the movement and [calculateZoom] ends up almost at 1 here.
+ */
+fun pinchFactor(current: List<Offset>, previous: List<Offset>): Float {
+    if (current.size < 2 || previous.size != current.size) return 1f
+    val currentCentroid = current.reduce { a, b -> a + b } / current.size.toFloat()
+    val previousCentroid = previous.reduce { a, b -> a + b } / previous.size.toFloat()
+    val currentSpread = current.sumOf { (it - currentCentroid).getDistance().toDouble() }.toFloat()
+    val previousSpread = previous.sumOf { (it - previousCentroid).getDistance().toDouble() }.toFloat()
+    if (previousSpread < 1f || currentSpread < 1f) return 1f
+    return currentSpread / previousSpread
+}
 
 /**
  * Keeps the horizontal pan inside the magnified content. With the scale origin
@@ -130,9 +145,15 @@ fun Modifier.readerPinchZoom(
             var pinching = false
             // One finger pans a magnified article, but only once the drag is
             // clearly horizontal, so vertical scrolling keeps working.
+            // The axis is decided once per gesture: a sideways drag must never
+            // become a scroll, and a vertical one must never pan.
             var panning = false
+            var vertical = false
             var dragX = 0f
             var dragY = 0f
+            // Coalesced pointer events only carry a tiny step in previousPosition,
+            // so the spread is measured against the last event we processed.
+            var lastPositions: List<Offset>? = null
             val velocity = VelocityTracker()
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -141,21 +162,26 @@ fun Modifier.readerPinchZoom(
                     velocity.addPosition(it.uptimeMillis, it.position)
                 }
                 if (pressed == 0) break
+                if (pressed < 2) lastPositions = null
                 if (pressed == 1 && state.isZoomed) {
                     val change = event.changes.first()
                     val dx = change.position.x - change.previousPosition.x
                     val dy = change.position.y - change.previousPosition.y
-                    if (!panning) {
+                    if (!panning && !vertical) {
                         dragX += dx
                         dragY += dy
-                        if (abs(dragX) > viewConfiguration.touchSlop && abs(dragX) > abs(dragY)) {
-                            panning = true
-                            // Keep the movement made before the slop was crossed.
-                            state.applyPan(dragX, viewportWidth())
-                            dragX = 0f
-                            change.consume()
+                        if (abs(dragX) > viewConfiguration.touchSlop || abs(dragY) > viewConfiguration.touchSlop) {
+                            if (abs(dragX) > abs(dragY)) {
+                                panning = true
+                                // Keep the movement made before the slop was crossed.
+                                state.applyPan(dragX, viewportWidth())
+                                dragX = 0f
+                                change.consume()
+                            } else {
+                                vertical = true
+                            }
                         }
-                    } else {
+                    } else if (panning) {
                         state.applyPan(dx, viewportWidth())
                         change.consume()
                     }
@@ -169,9 +195,13 @@ fun Modifier.readerPinchZoom(
                         pinching = true
                         onSwipeBlocked(true)
                     }
+                    val positions = event.changes.map { it.position }
+                    val previousPositions = lastPositions ?: event.changes.map { it.previousPosition }
+                    val factor = pinchFactor(positions, previousPositions)
+                    lastPositions = positions
                     state.applyPinch(
                         centroidX = centroid.x,
-                        zoomFactor = event.calculateZoom(),
+                        zoomFactor = factor,
                         viewportWidth = viewportWidth(),
                     )
                     state.applyPan(event.calculatePan().x, viewportWidth())
