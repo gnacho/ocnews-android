@@ -9,6 +9,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1316,7 +1317,7 @@ private fun ReaderTopBar(
 }
 
 @Composable
-private fun ReaderPage(
+internal fun ReaderPage(
     item: ItemSummary,
     faviconUrl: String?,
     isDark: Boolean,
@@ -1348,10 +1349,13 @@ private fun ReaderPage(
     // content would never scroll into sight. This restores that range. It is only
     // updated when the pinch ends, so the text is not relaid out on every frame.
     var settledZoom by remember(item.id) { mutableFloatStateOf(1f) }
-    val extraTopPx = missingScrollRangeBefore(viewportHeight, settledZoom, zoomState.anchorY)
+    // The anchor is read from here instead of the live state, so the composition
+    // does not run again while the fingers are still pinching.
+    var settledAnchorY by remember(item.id) { mutableFloatStateOf(0f) }
+    val extraTopPx = missingScrollRangeBefore(viewportHeight, settledZoom, settledAnchorY)
     val extraTop = with(LocalDensity.current) { extraTopPx.toDp() }
     val extraBottom = with(LocalDensity.current) {
-        missingScrollRangeAfter(viewportHeight, settledZoom, zoomState.anchorY).toDp()
+        missingScrollRangeAfter(viewportHeight, settledZoom, settledAnchorY).toDp()
     }
     // The extra space at the top shifts the article down, so the list has to move
     // the same amount to stay on the line the reader was looking at.
@@ -1359,9 +1363,12 @@ private fun ReaderPage(
     // A pan keeps going after the finger lifts, like the vertical scroll does.
     val scope = rememberCoroutineScope()
     var flingJob by remember(item.id) { mutableStateOf<Job?>(null) }
+    var scrollFlingJob by remember(item.id) { mutableStateOf<Job?>(null) }
     val onGestureStart: () -> Unit = {
         flingJob?.cancel()
         flingJob = null
+        scrollFlingJob?.cancel()
+        scrollFlingJob = null
     }
     val onFling: (Float) -> Unit = { velocityX ->
         flingJob?.cancel()
@@ -1414,9 +1421,21 @@ private fun ReaderPage(
                 viewportWidth = { viewportWidth },
                 viewportHeight = { viewportHeight },
                 onSwipeBlocked = onPinchChange,
-                onZoomSettled = { settledZoom = it },
+                onZoomSettled = {
+                    settledZoom = it
+                    settledAnchorY = zoomState.anchorY
+                },
                 onGestureStart = onGestureStart,
                 onFling = onFling,
+                scrollBy = { delta -> listState.dispatchRawDelta(delta) },
+                onVerticalFling = { velocityY ->
+                    scrollFlingJob?.cancel()
+                    scrollFlingJob = if (zoomState.isZoomed && abs(velocityY) > 1f) {
+                        scope.launch { listState.animateScrollBy(velocityY) }
+                    } else {
+                        null
+                    }
+                },
             ),
         contentPadding = PaddingValues(
             start = 16.dp,
