@@ -96,6 +96,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -1151,6 +1153,7 @@ private fun Reader(
                     body = fullContent[pageItem.id] ?: detail?.fullBody ?: detail?.body,
                     hideRelated = hideRelated,
                     serverUrl = serverUrl,
+                    zoomKey = "reader-zoom",
                 )
             }
         }
@@ -1277,6 +1280,7 @@ private fun ReaderPage(
     body: String?,
     hideRelated: Boolean,
     serverUrl: String,
+    zoomKey: String,
 ) {
     val context = LocalContext.current
     val fontScale = LocalDensity.current.fontScale
@@ -1302,6 +1306,10 @@ private fun ReaderPage(
         return
     }
     var webView by remember(item.id) { mutableStateOf<WebView?>(null) }
+    // The pager moves whole articles, so the zoom of the one being read is kept
+    // here and applied again when the page loads, instead of living in the view.
+    val pageZoom = rememberSaveable(zoomKey) { mutableFloatStateOf(1f) }
+    val pageScroll = rememberSaveable(zoomKey) { mutableIntStateOf(0) }
     AndroidView(
         // An opaque page of its own: while it is magnified the neighbours of the
         // pager must not show through, and the zoom must stay inside this page.
@@ -1328,12 +1336,20 @@ private fun ReaderPage(
                 // The magnified article keeps the drag while it still has somewhere
                 // to go sideways. Once it reaches the edge, the pager takes over and
                 // the next swipe changes article, as in the official reader.
+                // The article keeps the drag only while, once magnified, it can still
+                // scroll sideways. At the edge the pager gets it and the next swipe
+                // changes article, keeping the zoom. Nothing else blocks the pager,
+                // so a tap never moves between articles.
                 setOnTouchListener { view, event ->
                     val page = view as WebView
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN ->
                             view.parent?.requestDisallowInterceptTouchEvent(false)
                         MotionEvent.ACTION_MOVE -> {
+                            if (page.scale > 1.01f) {
+                                pageZoom.floatValue = page.scale
+                                pageScroll.intValue = page.scrollX
+                            }
                             val sideways = page.scale > 1.01f &&
                                 (page.canScrollHorizontally(-1) || page.canScrollHorizontally(1))
                             view.parent?.requestDisallowInterceptTouchEvent(sideways)
@@ -1342,6 +1358,17 @@ private fun ReaderPage(
                     false
                 }
                 webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        super.onPageFinished(view, url)
+                        val remembered = pageZoom.floatValue
+                        if (remembered > 1.01f) {
+                            view.zoomBy(remembered / view.scale)
+                            view.post {
+                                view.scrollTo(pageScroll.intValue, view.scrollY)
+                            }
+                        }
+                    }
+
                     override fun shouldOverrideUrlLoading(
                         view: WebView,
                         request: WebResourceRequest,
