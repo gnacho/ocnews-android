@@ -82,7 +82,7 @@ fun readerHtml(
         <body>
           <h1>${title.escapeHtml()}</h1>
           <div class="meta">${author.escapeHtml()} · ${meta.escapeHtml()}</div>
-          ${if (heroUrl.isNullOrBlank()) "" else """<img class="hero" src="${heroUrl.escapeHtml()}">"""}
+          ${if (heroUrl.isNullOrBlank() || source.contains(heroUrl)) "" else """<img class="hero" src="${heroUrl.escapeHtml()}">"""}
           $source
         </body>
         </html>
