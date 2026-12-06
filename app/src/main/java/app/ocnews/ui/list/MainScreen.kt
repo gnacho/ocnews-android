@@ -1333,6 +1333,10 @@ private fun ReaderPage(
                 settings.useWideViewPort = true
                 isVerticalScrollBarEnabled = false
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                var downX = 0f
+                var downY = 0f
+                var decided = DragAxis.NONE
+                val touchSlop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
                 // The magnified article keeps the drag while it still has somewhere
                 // to go sideways. Once it reaches the edge, the pager takes over and
                 // the next swipe changes article, as in the official reader.
@@ -1343,16 +1347,32 @@ private fun ReaderPage(
                 setOnTouchListener { view, event ->
                     val page = view as WebView
                     when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN ->
+                        MotionEvent.ACTION_DOWN -> {
+                            downX = event.x
+                            downY = event.y
+                            decided = DragAxis.NONE
                             view.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
                         MotionEvent.ACTION_MOVE -> {
                             if (page.scale > 1.01f) {
                                 pageZoom.floatValue = page.scale
                                 pageScroll.intValue = page.scrollX
                             }
-                            val sideways = page.scale > 1.01f &&
-                                (page.canScrollHorizontally(-1) || page.canScrollHorizontally(1))
-                            view.parent?.requestDisallowInterceptTouchEvent(sideways)
+                            if (decided == DragAxis.NONE) {
+                                decided = dragAxis(
+                                    dx = event.x - downX,
+                                    dy = event.y - downY,
+                                    slop = touchSlop.toFloat(),
+                                )
+                            }
+                            view.parent?.requestDisallowInterceptTouchEvent(
+                                !pagerShouldTake(
+                                    axis = decided,
+                                    scale = page.scale,
+                                    canScrollLeft = page.canScrollHorizontally(-1),
+                                    canScrollRight = page.canScrollHorizontally(1),
+                                ),
+                            )
                         }
                     }
                     false
