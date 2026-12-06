@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- A drag inside an article belongs to the article: it scrolls it, and pans it when magnified. Changing article is done from the list, never by dragging the text.
+- A sideways drag changes article, also while the article is magnified. A pinch or a vertical drag never changes it: it zooms or moves inside the article.
 - The pager neighbours no longer show through the article while it is magnified.
 - The window no longer paints a light background when the system is in dark theme.
 

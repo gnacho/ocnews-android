@@ -2,6 +2,7 @@ package app.ocnews.ui.list
 
 import android.content.Intent
 import android.net.Uri
+import android.view.MotionEvent
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -12,6 +13,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
@@ -140,6 +143,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import app.ocnews.R
 import app.ocnews.ui.common.AppMenu
 import app.ocnews.data.local.FeedEntity
@@ -1061,12 +1065,49 @@ private fun Reader(
         return
     }
     val pagerState = rememberPagerState(initialPage = initialIndex.coerceIn(0, items.lastIndex)) { items.size }
-    // The reader owns every drag: the page cannot be swiped, so the only gesture
-    // left for the drawer is its edge, which would steal a pan. Keep it closed.
+    // A sideways drag changes article; a pinch or a vertical drag must not page.
+    var dragAxis by remember { mutableStateOf(DragAxis.NONE) }
+    // The drawer edge swipe would steal a pan, so it stays closed while reading.
     DisposableEffect(Unit) {
         onInteractionBlocked(true)
         onDispose { onInteractionBlocked(false) }
     }
+    // The reader watches the raw gesture: two pointers are a pinch, a mostly
+    // vertical drag belongs to the page, anything mostly horizontal pages. The
+    // flag is only set when the gesture is recognised, which keeps the pager idle
+    // for scrolls and pinches.
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var start = down.position
+                    var axis = DragAxis.NONE
+                    var pointers = 1
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.count { it.pressed }
+                        if (pressed == 0) break
+                        if (pressed > pointers) {
+                            pointers = pressed
+                            axis = DragAxis.PINCH
+                            dragAxis = DragAxis.PINCH
+                        }
+                        val change = event.changes.firstOrNull() ?: continue
+                        if (axis == DragAxis.NONE) {
+                            val dx = change.position.x - start.x
+                            val dy = change.position.y - start.y
+                            if (abs(dx) > viewConfiguration.touchSlop || abs(dy) > viewConfiguration.touchSlop) {
+                                axis = if (abs(dx) > abs(dy)) DragAxis.HORIZONTAL else DragAxis.VERTICAL
+                                dragAxis = axis
+                            }
+                        }
+                    }
+                    dragAxis = DragAxis.NONE
+                }
+            },
+    ) {
     val current = items.getOrNull(pagerState.currentPage) ?: items.first()
     // Opening an article marks it read, unless the user chose to keep it unread.
     LaunchedEffect(current.id) { onAutoRead(current.id) }
@@ -1133,9 +1174,7 @@ private fun Reader(
                 state = pagerState,
                 modifier = Modifier.weight(1f),
                 key = { page -> items[page].id },
-                // A drag inside the article belongs to the article: scrolling, and
-                // panning it when magnified. Changing article is done from the list.
-                userScrollEnabled = false,
+                userScrollEnabled = dragAxis != DragAxis.PINCH && dragAxis != DragAxis.VERTICAL,
             ) { page ->
                 val pageItem = items[page]
                 val detail = itemDetails[pageItem.id]
@@ -1154,6 +1193,7 @@ private fun Reader(
                     serverUrl = serverUrl,
                 )
             }
+        }
         }
         FloatingActions(
             item = current,
@@ -1271,6 +1311,9 @@ private fun ReaderTopBar(
     }
 }
 
+/** What the fingers inside the article are doing right now. */
+internal enum class DragAxis { NONE, HORIZONTAL, VERTICAL, PINCH }
+
 @Composable
 private fun ReaderPage(
     item: ItemSummary,
@@ -1342,7 +1385,6 @@ private fun ReaderPage(
                         return true
                     }
                 }
-                // Drags stay inside the page: the container cannot swipe pages.
                 webView = this
             }
         },
