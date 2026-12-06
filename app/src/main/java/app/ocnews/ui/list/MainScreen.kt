@@ -1061,14 +1061,12 @@ private fun Reader(
         return
     }
     val pagerState = rememberPagerState(initialPage = initialIndex.coerceIn(0, items.lastIndex)) { items.size }
-    // A pinch, or a magnified article, must not be read as a page swipe or as a
-    // drawer swipe: the horizontal drag belongs to the article then.
-    var blockingGestures by remember { mutableStateOf(false) }
-    val setBlocked: (Boolean) -> Unit = { blocked ->
-        blockingGestures = blocked
-        onInteractionBlocked(blocked)
+    // The reader owns every drag: the page cannot be swiped, so the only gesture
+    // left for the drawer is its edge, which would steal a pan. Keep it closed.
+    DisposableEffect(Unit) {
+        onInteractionBlocked(true)
+        onDispose { onInteractionBlocked(false) }
     }
-    DisposableEffect(Unit) { onDispose { onInteractionBlocked(false) } }
     val current = items.getOrNull(pagerState.currentPage) ?: items.first()
     // Opening an article marks it read, unless the user chose to keep it unread.
     LaunchedEffect(current.id) { onAutoRead(current.id) }
@@ -1135,7 +1133,9 @@ private fun Reader(
                 state = pagerState,
                 modifier = Modifier.weight(1f),
                 key = { page -> items[page].id },
-                userScrollEnabled = !blockingGestures,
+                // A drag inside the article belongs to the article: scrolling, and
+                // panning it when magnified. Changing article is done from the list.
+                userScrollEnabled = false,
             ) { page ->
                 val pageItem = items[page]
                 val detail = itemDetails[pageItem.id]
@@ -1152,7 +1152,6 @@ private fun Reader(
                     body = fullContent[pageItem.id] ?: detail?.fullBody ?: detail?.body,
                     hideRelated = hideRelated,
                     serverUrl = serverUrl,
-                    onBlockSwipes = setBlocked,
                 )
             }
         }
@@ -1279,7 +1278,6 @@ private fun ReaderPage(
     body: String?,
     hideRelated: Boolean,
     serverUrl: String,
-    onBlockSwipes: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val fontScale = LocalDensity.current.fontScale
@@ -1344,15 +1342,7 @@ private fun ReaderPage(
                         return true
                     }
                 }
-                setOnTouchListener { view, _ ->
-                    val current = view as WebView
-                    // While the magnified page can pan sideways the pager and the
-                    // drawer must not take the drag.
-                    onBlockSwipes(
-                        current.canScrollHorizontally(-1) || current.canScrollHorizontally(1),
-                    )
-                    false
-                }
+                // Drags stay inside the page: the container cannot swipe pages.
                 webView = this
             }
         },
@@ -1370,7 +1360,6 @@ private fun ReaderPage(
                 view.destroy()
             }
             webView = null
-            onBlockSwipes(false)
         }
     }
 }

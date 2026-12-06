@@ -4,6 +4,21 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.26] - 2026-12-06
+
+### Changed
+
+- Articles are read in a WebView with the zoom of the system browser, like the Nextcloud News app. Tables, links, images and embeds render as the feed wrote them, and the hand written zoom is gone.
+- The side menu rows are a little larger, and the menu opens with an OpenCloud band carrying the app mark.
+- The title in the top bar reads as a control, because it toggles between unread and all articles.
+- The relative time reads as a sentence: "hace 3 h" in Spanish and "3 h ago" in English.
+
+### Fixed
+
+- A drag inside an article belongs to the article: it scrolls it, and pans it when magnified. Changing article is done from the list, never by dragging the text.
+- The pager neighbours no longer show through the article while it is magnified.
+- The window no longer paints a light background when the system is in dark theme.
+
 ## [0.2.22] - 2026-12-05
 
 ### Fixed
