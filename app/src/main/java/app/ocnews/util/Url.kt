@@ -19,3 +19,17 @@ fun normalizeServerUrl(raw: String): String {
         else -> "https://$trimmed"
     }
 }
+
+// Article links come from the feed author. Only absolute http(s) URLs may be
+// handed to another app: a javascript:, intent:, file: or content: URL would
+// otherwise be fired at whatever handles it (or crash with no handler).
+fun isWebUrl(raw: String?): Boolean {
+    if (raw.isNullOrBlank()) return false
+    return try {
+        val uri = java.net.URI(raw.trim())
+        val scheme = uri.scheme?.lowercase()
+        (scheme == "http" || scheme == "https") && !uri.host.isNullOrEmpty()
+    } catch (e: Exception) {
+        false
+    }
+}

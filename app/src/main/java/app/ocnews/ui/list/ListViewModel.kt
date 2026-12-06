@@ -1,5 +1,6 @@
 package app.ocnews.ui.list
 
+import app.ocnews.util.debugLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -226,7 +227,7 @@ class ListViewModel(
                     _fullTextFailed.value = true
                 }
             } catch (e: Exception) {
-                println("OCNEWS fetch full failed: ${e.message}")
+                debugLog { "fetch full failed: ${e.message}" }
                 _fullTextFailed.value = true
             }
         }
@@ -379,7 +380,7 @@ class ListViewModel(
                 repository.sync()
             } catch (e: Exception) {
                 // Network/API failures must not crash the app; the list keeps cached data.
-                println("OCNEWS sync failed: ${e.message}")
+                debugLog { "sync failed: ${e.message}" }
             } finally {
                 // After a refresh the articles read this session follow the
                 // filter again, so they leave the list.
@@ -404,7 +405,7 @@ class ListViewModel(
             try {
                 repository.markAllRead()
             } catch (e: Exception) {
-                println("OCNEWS markAllRead failed: ${e.message}")
+                debugLog { "markAllRead failed: ${e.message}" }
             }
         }
     }
