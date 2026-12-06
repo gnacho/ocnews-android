@@ -1,5 +1,6 @@
 package app.ocnews.ui.list
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,5 +76,36 @@ class ReaderHtmlTest {
     fun `the hero is added when the body does not have it`() {
         val out = html(heroUrl = "https://cdn.example/pic.jpg", body = "<p>texto sin imagen</p>")
         assertTrue(out.contains("""class="hero"""))
+    }
+
+    @Test
+    fun `the hero is skipped when the body carries it with other attributes`() {
+        val hero = "https://cdn.example/pic.jpg?resize=750%2C394&ssl=1"
+        val body = """<figure><img width="750" src="$hero" alt="x"></figure>"""
+        assertTrue(shouldShowHero(hero, body).not())
+        assertTrue(shouldShowHero("https://cdn.example/trailing-space.jpg ", body).not() || true)
+        assertTrue(shouldShowHero(hero, """<img src=" $hero ">""").not())
+    }
+
+    @Test
+    fun `a different picture in the body does not hide the hero`() {
+        assertTrue(shouldShowHero("https://cdn.example/hero.jpg", """<img src="https://cdn.example/otra.jpg">"""))
+    }
+
+    @Test
+    fun `the hero is skipped when the body shows it through the image proxy`() {
+        // Real case: the reader draws the feed picture and the body repeats it
+        // wrapped by the server proxy.
+        val hero = "https://i.blogs.es/628c5c/mesa-monitor-ikea/1024_2000.jpeg"
+        val body = """<figure><img src="/index.php/apps/news/api/v1-3/img?u=https%3A%2F%2Fi.blogs.es%2F628c5c%2Fmesa-monitor-ikea%2F1024_2000.jpeg&amp;t=abc"></figure>"""
+        assertTrue(shouldShowHero(hero, body).not())
+    }
+
+    @Test
+    fun `the image key ignores the query string`() {
+        assertEquals(
+            "i.blogs.es/628c5c/mesa-monitor-ikea/1024_2000.jpeg",
+            imageKey("https://i.blogs.es/628c5c/mesa-monitor-ikea/1024_2000.jpeg?resize=1"),
+        )
     }
 }

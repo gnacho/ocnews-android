@@ -11,6 +11,44 @@ private const val DARK_TEXT = "#E6E1E5"
 private const val DARK_MUTED = "#A8A2AB"
 private const val DARK_LINK = "#D0BCFF"
 
+/**
+ * Whether the header picture has to be drawn. Most feeds start the body with
+ * the same picture, and drawing it twice is what the reader showed as a
+ * duplicated image. A [heroUrl] that already appears in the body is skipped.
+ */
+fun shouldShowHero(heroUrl: String?, body: String): Boolean {
+    val hero = heroUrl?.trim().orEmpty()
+    if (hero.isEmpty()) return false
+    if (body.contains(hero)) return false
+    // The body may carry the same picture through the image proxy, encoded or
+    // wrapped in another URL, so the original path is compared as well.
+    val heroKey = imageKey(hero)
+    if (heroKey.isEmpty()) return true
+    return imageKeys(body).none { it == heroKey }
+}
+
+/** Identity of a picture: its path without the query, undecoded where possible. */
+internal fun imageKey(url: String): String {
+    val clean = url.substringBefore("?").substringAfter("://")
+    return clean.trim().trimEnd('/')
+}
+
+/** Keys of every picture in an HTML body, including proxy-wrapped ones. */
+internal fun imageKeys(html: String): Set<String> {
+    val srcRe = Regex("""<img[^>]+src\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    val out = mutableSetOf<String>()
+    for (m in srcRe.findAll(html)) {
+        var src = m.groupValues[1].replace("&amp;", "&")
+        val proxied = Regex("""[?&]u=([^&]+)""").find(src)?.groupValues?.getOrNull(1)
+        if (proxied != null && src.contains("/img?")) {
+            src = runCatching { java.net.URLDecoder.decode(proxied, "UTF-8") }.getOrDefault(proxied)
+        }
+        val key = imageKey(src)
+        if (key.isNotEmpty()) out.add(key)
+    }
+    return out
+}
+
 private fun String.escapeHtml(): String = buildString(length) {
     for (c in this@escapeHtml) {
         when (c) {
@@ -40,6 +78,7 @@ fun readerHtml(
     hideRelated: Boolean,
 ): String {
     val source = if (hideRelated) stripCardLinkRuns(body) else body
+    val hero = heroUrl?.trim().orEmpty()
     val background = if (isDark) DARK_BACKGROUND else LIGHT_BACKGROUND
     val text = if (isDark) DARK_TEXT else LIGHT_TEXT
     val muted = if (isDark) DARK_MUTED else LIGHT_MUTED
@@ -82,7 +121,7 @@ fun readerHtml(
         <body>
           <h1>${title.escapeHtml()}</h1>
           <div class="meta">${author.escapeHtml()} · ${meta.escapeHtml()}</div>
-          ${if (heroUrl.isNullOrBlank() || source.contains(heroUrl)) "" else """<img class="hero" src="${heroUrl.escapeHtml()}">"""}
+          ${if (shouldShowHero(heroUrl, source)) """<img class="hero" src="${hero.escapeHtml()}">""" else ""}
           $source
         </body>
         </html>
