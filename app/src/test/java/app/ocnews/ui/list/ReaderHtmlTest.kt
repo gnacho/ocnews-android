@@ -62,4 +62,18 @@ class ReaderHtmlTest {
     fun `the font size follows the setting`() {
         assertTrue(html().contains("font-size: 18.0px"))
     }
+
+    @Test
+    fun `the hero is not repeated when the body already shows it`() {
+        val hero = "https://cdn.example/pic.jpg"
+        val out = html(heroUrl = hero, body = """<p><img src="$hero"></p>""")
+        // One picture, the one the article already had.
+        assertTrue(out.split(hero).size == 2)
+    }
+
+    @Test
+    fun `the hero is added when the body does not have it`() {
+        val out = html(heroUrl = "https://cdn.example/pic.jpg", body = "<p>texto sin imagen</p>")
+        assertTrue(out.contains("""class="hero"""))
+    }
 }
