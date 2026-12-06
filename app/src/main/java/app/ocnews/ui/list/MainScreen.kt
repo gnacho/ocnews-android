@@ -105,6 +105,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -1305,7 +1306,12 @@ private fun ReaderPage(
     }
     var webView by remember(item.id) { mutableStateOf<WebView?>(null) }
     AndroidView(
-        modifier = Modifier.fillMaxSize(),
+        // An opaque page of its own: while it is magnified the neighbours of the
+        // pager must not show through, and the zoom must stay inside this page.
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .clipToBounds(),
         factory = { ctx ->
             WebView(ctx).apply {
                 // The body is sanitized by the backend: no scripts are needed, and
