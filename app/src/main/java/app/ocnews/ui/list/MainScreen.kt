@@ -1134,7 +1134,7 @@ private fun Reader(
                 state = pagerState,
                 modifier = Modifier.weight(1f),
                 key = { page -> items[page].id },
-                userScrollEnabled = false,
+                userScrollEnabled = true,
             ) { page ->
                 val pageItem = items[page]
                 val detail = itemDetails[pageItem.id]
@@ -1325,6 +1325,22 @@ private fun ReaderPage(
                 settings.useWideViewPort = true
                 isVerticalScrollBarEnabled = false
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                // The magnified article keeps the drag while it still has somewhere
+                // to go sideways. Once it reaches the edge, the pager takes over and
+                // the next swipe changes article, as in the official reader.
+                setOnTouchListener { view, event ->
+                    val page = view as WebView
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN ->
+                            view.parent?.requestDisallowInterceptTouchEvent(false)
+                        MotionEvent.ACTION_MOVE -> {
+                            val sideways = page.scale > 1.01f &&
+                                (page.canScrollHorizontally(-1) || page.canScrollHorizontally(1))
+                            view.parent?.requestDisallowInterceptTouchEvent(sideways)
+                        }
+                    }
+                    false
+                }
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(
                         view: WebView,
