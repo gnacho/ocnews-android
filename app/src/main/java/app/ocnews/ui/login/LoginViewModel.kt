@@ -1,5 +1,6 @@
 package app.ocnews.ui.login
 
+import app.ocnews.util.debugLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -109,7 +110,7 @@ class LoginViewModel(
             val start = started.getOrNull()
             if (start == null) {
                 val reason = started.exceptionOrNull()?.message ?: "sin respuesta"
-                println("OCNEWS login v2 start failed: $reason")
+                debugLog { "login v2 start failed: $reason" }
                 _state.update {
                     it.copy(
                         browserLoginWaiting = false,
@@ -119,13 +120,13 @@ class LoginViewModel(
                 }
                 return@launch
             }
-            println("OCNEWS login v2 url: ${start.loginUrl}")
+            debugLog { "login v2 url: ${start.loginUrl}" }
             _state.update { it.copy(browserLoginUrl = start.loginUrl, detail = null) }
             repeat(POLL_ATTEMPTS) {
                 delay(POLL_INTERVAL_MS)
                 val polled = runCatching { loginFlow.poll(start.pollEndpoint, start.pollToken) }
                 val credentials = polled.getOrNull()
-                polled.exceptionOrNull()?.let { println("OCNEWS login v2 poll failed: ${it.message}") }
+                polled.exceptionOrNull()?.let { debugLog { "login v2 poll failed: ${it.message}" } }
                 if (credentials != null && credentials.loginName.isNotBlank()) {
                     _state.update {
                         it.copy(browserLoginUrl = null, browserLoginWaiting = false, loading = true)
@@ -148,7 +149,7 @@ class LoginViewModel(
     // the server URL, the user id and an app password, so the normal sign in works.
     fun loginWithSso(url: String, userId: String, appPassword: String) {
         if (_state.value.loading) return
-        println("OCNEWS sso account: url=$url user=$userId token=${appPassword.length} chars")
+        debugLog { "sso account: url=$url user=$userId token=${appPassword.length} chars" }
         viewModelScope.launch {
             _state.update {
                 it.copy(
@@ -210,7 +211,7 @@ class LoginViewModel(
         when (result) {
             LoginResult.Success -> _state.update { it.copy(loading = false, loggedIn = true) }
             is LoginResult.Error -> {
-                println("OCNEWS login failed: res=${result.messageRes} args=${result.args}")
+                debugLog { "login failed: res=${result.messageRes} args=${result.args}" }
                 _state.update {
                     it.copy(
                         loading = false,

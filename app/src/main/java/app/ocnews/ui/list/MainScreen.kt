@@ -151,6 +151,7 @@ import app.ocnews.data.settings.SwipeAction
 import app.ocnews.ui.addfeed.AddFeedDialog
 import app.ocnews.ui.addfeed.AddFeedViewModel
 import app.ocnews.util.firstImageUrl
+import app.ocnews.util.openExternal
 import app.ocnews.util.isRelatedHeading
 import app.ocnews.util.isCardBlock
 import app.ocnews.util.stripCardLinkRuns
@@ -1249,7 +1250,7 @@ private fun ReaderTopBar(
                     text = { Text(stringResource(R.string.open_original)) },
                     onClick = {
                         menuOpen = false
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)))
+                        openExternal(context, item.url)
                     },
                 )
                 DropdownMenuItem(
@@ -1328,9 +1329,12 @@ private fun ReaderPage(
                     ): Boolean {
                         val url = request.url
                         // Article images are signed proxy paths of this server and
-                        // load in place; anything else leaves the app.
-                        if (url.path?.contains("/img") == true) return false
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                        // load in place; anything else leaves the app, and only
+                        // web links do (the body comes from the feed author).
+                        val sameServer = url.host != null &&
+                            url.host.equals(Uri.parse(serverUrl).host, ignoreCase = true)
+                        if (sameServer && url.path?.contains("/img") == true) return false
+                        openExternal(ctx, url.toString())
                         return true
                     }
                 }
@@ -1400,7 +1404,7 @@ private fun FloatingActions(
             }
             IconButton(
                 onClick = {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)))
+                    openExternal(context, item.url)
                 },
             ) {
                 Icon(
