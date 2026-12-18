@@ -4,10 +4,11 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [0.2.26] - 2026-12-06
+## [0.2.26] - 2026-12-18
 
 ### Changed
 
+- The article text reads 20% smaller and the headline comes down 20% more, so it sits just above the body size.
 - Articles are read in a WebView with the zoom of the system browser, like the Nextcloud News app. Tables, links, images and embeds render as the feed wrote them, and the hand written zoom is gone.
 - The side menu rows are a little larger, and the menu opens with an OpenCloud band carrying the app mark.
 - The title in the top bar reads as a control, because it toggles between unread and all articles.
@@ -15,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The article picture is no longer shown twice. The header picture is compared against the body by image identity, so it also matches when the body carries the same picture through the image proxy.
 - A sideways drag changes article, also while the article is magnified. A pinch or a vertical drag never changes it: it zooms or moves inside the article.
 - The pager neighbours no longer show through the article while it is magnified.
 - The window no longer paints a light background when the system is in dark theme.
