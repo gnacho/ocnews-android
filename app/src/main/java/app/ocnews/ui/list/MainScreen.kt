@@ -1294,7 +1294,7 @@ private fun ReaderPage(
                 heroUrl = item.imageUrl,
                 body = it,
                 isDark = isDark,
-                fontPx = 18f * fontScale,
+                fontPx = READER_BASE_FONT_PX * fontScale,
                 hideRelated = hideRelated,
             )
         }

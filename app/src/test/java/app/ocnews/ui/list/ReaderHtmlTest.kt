@@ -26,6 +26,24 @@ class ReaderHtmlTest {
     )
 
     @Test
+    fun `the article text starts at the reader base size`() {
+        assertEquals(14.4f, READER_BASE_FONT_PX, 0.001f)
+        val out = readerHtml(
+            title = "Title",
+            author = "Author",
+            meta = "3 h ago",
+            heroUrl = null,
+            body = "<p>Body text</p>",
+            isDark = false,
+            fontPx = READER_BASE_FONT_PX,
+            hideRelated = false,
+        )
+        assertTrue(out.contains("font-size: 14.4px"))
+        // The headline follows the base size instead of carrying its own.
+        assertTrue(out.contains("h1 { font-size: 1.08em"))
+    }
+
+    @Test
     fun `the document allows native zoom`() {
         val out = html()
         assertTrue(out.contains("name=\"viewport\" content=\"width=device-width, initial-scale=1\""))
