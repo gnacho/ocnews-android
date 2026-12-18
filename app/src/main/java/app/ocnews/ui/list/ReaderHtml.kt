@@ -106,7 +106,7 @@ fun readerHtml(
             word-wrap: break-word;
             overflow-wrap: anywhere;
           }
-          h1 { font-size: 1.35em; line-height: 1.25; margin: 4px 0 6px 0; }
+          h1 { font-size: 1.08em; line-height: 1.25; margin: 4px 0 6px 0; }
           .meta { color: $muted; font-size: 0.8em; margin-bottom: 14px; }
           .hero { width: 100%; height: 200px; object-fit: cover; border-radius: 8px; margin-bottom: 14px; }
           img { max-width: 100%; height: auto; border-radius: 8px; }

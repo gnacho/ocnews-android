@@ -40,7 +40,7 @@ class ReaderHtmlTest {
         )
         assertTrue(out.contains("font-size: 14.4px"))
         // The headline follows the base size instead of carrying its own.
-        assertTrue(out.contains("h1 { font-size: 1.35em"))
+        assertTrue(out.contains("h1 { font-size: 1.08em"))
     }
 
     @Test
