@@ -2,6 +2,11 @@ package app.ocnews.ui.list
 
 import app.ocnews.util.stripCardLinkRuns
 
+// Base size of the article text. The headline (1.35em), the byline and the code
+// blocks are relative to it, so this is the single knob for the reader scale.
+// The text size setting in Settings multiplies it through the font scale.
+const val READER_BASE_FONT_PX = 14.4f
+
 private const val LIGHT_BACKGROUND = "#FFFFFF"
 private const val LIGHT_TEXT = "#1B1B1B"
 private const val LIGHT_MUTED = "#5F6368"
