@@ -1,6 +1,7 @@
 package app.ocnews.update
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -81,6 +82,17 @@ fun UpdateDialog(
                         )
                     }
                 }
+                // Skipping lives here, not among the buttons: three buttons in a row do not fit
+                // the dialog, and stacking them pushes the last one out of it.
+                if (!downloading) {
+                    TextButton(
+                        onClick = onSkip,
+                        modifier = Modifier.padding(top = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+                    ) {
+                        Text(stringResource(R.string.update_skip))
+                    }
+                }
             }
         },
         confirmButton = {
@@ -101,13 +113,8 @@ fun UpdateDialog(
         },
         dismissButton = {
             if (!downloading) {
-                Column {
-                    TextButton(onClick = onLater) {
-                        Text(stringResource(R.string.update_later))
-                    }
-                    TextButton(onClick = onSkip) {
-                        Text(stringResource(R.string.update_skip))
-                    }
+                TextButton(onClick = onLater) {
+                    Text(stringResource(R.string.update_later))
                 }
             }
         },
