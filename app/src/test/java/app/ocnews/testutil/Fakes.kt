@@ -162,6 +162,9 @@ class FakeSettingsStore : SettingsStore {
 
 class FakeItemDao : ItemDao {
     val items = mutableListOf<ItemEntity>()
+
+    // Rows as the list observes them. Tests that care about the list set this.
+    val summaries = MutableStateFlow<List<ItemSummary>>(emptyList())
     val clearUnread = mutableListOf<List<Long>>()
     val clearStarred = mutableListOf<List<Long>>()
     val setUnreadCalls = mutableListOf<Pair<Long, Boolean>>()
@@ -174,7 +177,7 @@ class FakeItemDao : ItemDao {
             if (idx >= 0) this.items[idx] = item else this.items.add(item)
         }
     }
-    override fun getAllSummaries(): Flow<List<ItemSummary>> = emptyFlow()
+    override fun getAllSummaries(): Flow<List<ItemSummary>> = summaries
     override fun getUnreadSummaries(): Flow<List<ItemSummary>> = emptyFlow()
     override fun getStarredSummaries(): Flow<List<ItemSummary>> = emptyFlow()
     override fun getByFeedSummaries(feedId: Long): Flow<List<ItemSummary>> = emptyFlow()
@@ -241,8 +244,11 @@ class FakeFolderDao : FolderDao {
 
 class FakeFeedDao : FeedDao {
     val feeds = mutableListOf<FeedEntity>()
+
+    // Rows as the sidebar and the list observe them.
+    val feedRows = MutableStateFlow<List<FeedEntity>>(emptyList())
     override suspend fun upsertAll(feeds: List<FeedEntity>) { this.feeds.addAll(feeds) }
-    override fun getAll(): Flow<List<FeedEntity>> = emptyFlow()
+    override fun getAll(): Flow<List<FeedEntity>> = feedRows
     override fun getByFolder(folderId: Long): Flow<List<FeedEntity>> = emptyFlow()
     override fun getRootFeeds(): Flow<List<FeedEntity>> = emptyFlow()
     override suspend fun getById(id: Long): FeedEntity? = null
