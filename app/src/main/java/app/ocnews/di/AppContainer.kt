@@ -14,6 +14,16 @@ import app.ocnews.data.session.DataStoreSessionStore
 import app.ocnews.data.session.SessionStore
 import app.ocnews.data.settings.DataStoreSettingsStore
 import app.ocnews.data.settings.SettingsStore
+import app.ocnews.update.ApkUpdateInstaller
+import app.ocnews.update.DataStoreUpdateStore
+import app.ocnews.update.GitHubReleases
+import app.ocnews.update.GitHubUpdateRepository
+import app.ocnews.update.UpdateInstaller
+import app.ocnews.update.UpdateRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 // Manual DI (no Hilt for the MVP): a single graph owned by the Application.
 class AppContainer(context: Context) {
@@ -51,8 +61,37 @@ class AppContainer(context: Context) {
         },
     )
 
+    // The updater talks to GitHub only: no credentials, no interceptors of the News API.
+    private val updateHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+
+    val updateInstaller: UpdateInstaller by lazy {
+        ApkUpdateInstaller(appContext, updateHttpClient)
+    }
+
+    val updateRepository: UpdateRepository by lazy {
+        GitHubUpdateRepository(
+            fetchReleases = {
+                withContext(Dispatchers.IO) {
+                    GitHubReleases.fetch(updateHttpClient, UPDATE_OWNER, UPDATE_REPO)
+                }
+            },
+            store = DataStoreUpdateStore(appContext),
+        )
+    }
+
     // Moves a legacy plaintext token into the encrypted store (one-time).
     suspend fun migrateLegacyToken() {
         (sessionStore as? DataStoreSessionStore)?.migrateLegacyToken()
+    }
+
+    private companion object {
+        /** The repository the app's releases are published from. */
+        const val UPDATE_OWNER = "gnacho"
+        const val UPDATE_REPO = "ocnews-android"
     }
 }

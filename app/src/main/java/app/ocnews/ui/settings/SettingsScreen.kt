@@ -56,6 +56,7 @@ import app.ocnews.data.settings.TextSize
 import app.ocnews.data.settings.ThemeMode
 import app.ocnews.ui.addfeed.AddFeedDialog
 import app.ocnews.ui.addfeed.AddFeedViewModel
+import app.ocnews.update.UpdateUiState
 
 private val themeOptions = listOf(
     R.string.theme_system to ThemeMode.SYSTEM,
@@ -115,6 +116,9 @@ private val textSizeOptions = listOf(
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
+    updateState: UpdateUiState,
+    onCheckUpdates: () -> Unit,
+    onShowUpdate: () -> Unit,
     onImportOpml: () -> Unit,
     onCreateFolder: (String) -> Unit,
     addFeedViewModel: AddFeedViewModel,
@@ -275,6 +279,11 @@ fun SettingsScreen(
                 )
             }
             InfoRow(R.string.version_label, BuildConfig.VERSION_NAME)
+            UpdateRow(
+                state = updateState,
+                onCheck = onCheckUpdates,
+                onShowUpdate = onShowUpdate,
+            )
 
             Spacer(Modifier.padding(bottom = 24.dp))
         }
@@ -382,6 +391,44 @@ private fun ActionRow(titleRes: Int, icon: Boolean = false, onClick: () -> Unit)
             Spacer(Modifier.width(16.dp))
         }
         Text(text = stringResource(titleRes), style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/**
+ * "Check for updates": asks GitHub when nothing is known, and reopens the announcement when a
+ * newer release was already found.
+ */
+@Composable
+private fun UpdateRow(state: UpdateUiState, onCheck: () -> Unit, onShowUpdate: () -> Unit) {
+    val release = state.update?.latest
+    val subtitle = when {
+        state.checking -> stringResource(R.string.update_checking)
+        state.ready != null -> stringResource(R.string.update_ready, state.ready)
+        release != null -> stringResource(R.string.update_available_row, release.version)
+        else -> null
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !state.checking) {
+                if (release != null) onShowUpdate() else onCheck()
+            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.update_check),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
