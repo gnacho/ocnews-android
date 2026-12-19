@@ -37,6 +37,10 @@ import app.ocnews.ui.login.LoginScreen
 import app.ocnews.ui.login.LoginViewModel
 import app.ocnews.ui.settings.SettingsScreen
 import app.ocnews.ui.settings.SettingsViewModel
+import app.ocnews.update.InstallPermissionDialog
+import app.ocnews.update.UpdateDialog
+import app.ocnews.update.UpdateMessage
+import app.ocnews.update.UpdateViewModel
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -57,6 +61,14 @@ class MainActivity : ComponentActivity() {
     }
     private val settingsViewModel: SettingsViewModel by viewModels {
         SettingsViewModel.factory(settingsStore)
+    }
+    private val updateViewModel: UpdateViewModel by viewModels {
+        val container = (application as OcnewsApplication).container
+        UpdateViewModel.factory(
+            container.updateRepository,
+            container.updateInstaller,
+            BuildConfig.VERSION_NAME,
+        )
     }
 
     private val importNextcloudAccount =
@@ -185,9 +197,54 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    val updateState by updateViewModel.state.collectAsStateWithLifecycle()
+                    LaunchedEffect(Unit) { updateViewModel.checkOnStart() }
+                    LaunchedEffect(updateState.message) {
+                        val message = updateState.message
+                        if (message != null) {
+                            val text = when (message) {
+                                UpdateMessage.UpToDate -> getString(R.string.update_up_to_date)
+                                is UpdateMessage.RateLimited ->
+                                    getString(R.string.update_rate_limited)
+                                UpdateMessage.CheckFailed -> getString(R.string.update_check_failed)
+                                UpdateMessage.DownloadFailed ->
+                                    getString(R.string.update_download_failed)
+                            }
+                            Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
+                            updateViewModel.messageShown()
+                        }
+                    }
+                    if (updateState.update != null && !updateState.announced) {
+                        UpdateDialog(
+                            state = updateState,
+                            onDownload = updateViewModel::download,
+                            onInstall = updateViewModel::install,
+                            onOpenRelease = { url ->
+                                runCatching {
+                                    startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            },
+                            onLater = updateViewModel::dismissAnnouncement,
+                            onSkip = updateViewModel::skip,
+                            onCancelDownload = updateViewModel::cancelDownload,
+                        )
+                    }
+                    if (updateState.needsInstallPermission) {
+                        InstallPermissionDialog(
+                            onAllow = updateViewModel::openInstallSettings,
+                            onDismiss = updateViewModel::installPermissionHandled,
+                        )
+                    }
+
                     if (showSettings) {
                         SettingsScreen(
                             viewModel = settingsViewModel,
+                            updateState = updateState,
+                            onCheckUpdates = updateViewModel::checkNow,
+                            onShowUpdate = updateViewModel::showAnnouncement,
                             onImportOpml = { opmlLauncher.launch(arrayOf("*/*")) },
                             onCreateFolder = { name ->
                                 lifecycleScope.launch {
