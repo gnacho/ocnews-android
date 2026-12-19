@@ -4,6 +4,14 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.27] - 2026-12-19
+
+### Added
+
+- The app now finds out about its own new releases. It asks GitHub once a day, and when a newer version is out it shows what changed and offers to download and install it, without going through the browser. "Later" puts the notice away for this start, and "Skip this version" silences it until something newer arrives.
+- The settings carry a "Check for updates" row that asks right away and says what it found, even for a version that was skipped.
+- The downloaded APK is checked against the checksum GitHub publishes for it, and is kept until it is installed, so a download that finished before the app closed is not made again. Android still asks for your permission before any install, and still refuses a build signed with another key.
+
 ## [0.2.26] - 2026-12-18
 
 ### Changed
