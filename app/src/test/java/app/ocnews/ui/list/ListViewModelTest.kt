@@ -466,4 +466,71 @@ class ListViewModelTest {
             Dispatchers.resetMain()
         }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `toggleOnlyUnread drops the articles read in this session`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val dao = FakeItemDao()
+            dao.summaries.value = listOf(
+                summary(1, unread = true),
+                summary(2, unread = true),
+            )
+            val (vm, _) = viewModel(itemDao = dao)
+
+            vm.autoMarkRead(1)
+            advanceUntilIdle()
+            // Room reflects the write the reader just made.
+            dao.summaries.value = listOf(
+                summary(1, unread = false),
+                summary(2, unread = true),
+            )
+            advanceUntilIdle()
+
+            vm.toggleOnlyUnread()
+            advanceUntilIdle()
+
+            assertTrue(vm.onlyUnreadState.value)
+            assertEquals(listOf(2L), vm.items.value.map { it.id })
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `closing the reader hides the articles read in it`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val dao = FakeItemDao()
+            dao.summaries.value = listOf(
+                summary(1, unread = true),
+                summary(2, unread = true),
+            )
+            val settings = FakeSettingsStore()
+            settings.setOnlyUnread(true)
+            // A sync also clears the session, so keep it out of the way.
+            settings.setSyncOnStart(false)
+            val (vm, _) = viewModel(itemDao = dao, settingsStore = settings)
+
+            vm.autoMarkRead(1)
+            advanceUntilIdle()
+            dao.summaries.value = listOf(
+                summary(1, unread = false),
+                summary(2, unread = true),
+            )
+            advanceUntilIdle()
+            // While the reader is open the article stays, so the list behind it
+            // does not shift under the pager.
+            assertEquals(listOf(1L, 2L), vm.items.value.map { it.id })
+
+            vm.resetReaderSession()
+            advanceUntilIdle()
+
+            assertEquals(listOf(2L), vm.items.value.map { it.id })
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 }

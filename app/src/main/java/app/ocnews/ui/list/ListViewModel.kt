@@ -71,8 +71,9 @@ fun filterItems(
             items.filter { it.feedId in feedIds }
         }
     }
-    // Articles read during this session stay in the list until the next refresh,
-    // so going back from the reader does not make them vanish.
+    // Articles read while the reader is open stay in the list, so the list
+    // behind it does not shift under the pager. They are dropped when the
+    // reader closes or when the unread filter is switched on.
     val unreadFiltered = if (onlyUnread) {
         scoped.filter { it.unread || it.id in keepReadIds }
     } else {
@@ -210,7 +211,11 @@ class ListViewModel(
     }
 
     fun toggleOnlyUnread() {
-        viewModelScope.launch { settingsStore.setOnlyUnread(!onlyUnreadState.value) }
+        val target = !onlyUnreadState.value
+        // Switching to unread only must show a shorter list right away, so the
+        // articles read in this session stop being kept.
+        if (target) readThisSession.value = emptySet()
+        viewModelScope.launch { settingsStore.setOnlyUnread(target) }
     }
 
     fun setSearchQuery(q: String) {
@@ -265,10 +270,13 @@ class ListViewModel(
         }
     }
 
-    // Forgets the per-session decisions when the reader is closed.
+    // Forgets the per-session decisions when the reader is closed. The ids read
+    // in the reader are forgotten too, so going back to the list hides what was
+    // just read when the unread filter is on.
     fun resetReaderSession() {
         keepUnread.clear()
         autoHandled.clear()
+        readThisSession.value = emptySet()
     }
 
     fun toggleRead(id: Long, unread: Boolean) {
