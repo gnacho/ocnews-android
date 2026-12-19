@@ -4,6 +4,13 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.28] - 2026-12-19
+
+### Fixed
+
+- Switching the title to "Unread articles" hides the articles read in this session instead of keeping them, so the filter does something visible again.
+- Closing an article takes it out of the list when the unread filter is on, rather than leaving it behind greyed out until the next refresh.
+
 ## [0.2.27] - 2026-12-19
 
 ### Added
