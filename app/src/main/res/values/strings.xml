@@ -11,6 +11,8 @@
     <!-- Navigation / list -->
     <string name="all_articles">All articles</string>
     <string name="unread_articles">Unread articles</string>
+    <string name="show_only_unread">Show only unread articles</string>
+    <string name="show_all_articles">Show all articles</string>
     <string name="starred">Starred</string>
     <string name="import_opml">Import OPML</string>
     <string name="oled_background">Black background</string>
