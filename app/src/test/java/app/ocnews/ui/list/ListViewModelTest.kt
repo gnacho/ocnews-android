@@ -85,6 +85,45 @@ class ListViewModelTest {
     }
 
     @Test
+    fun `filterItems onlyUnread applies inside a feed`() {
+        // The filter used to be reachable only from All, so this combination
+        // existed in the model and could not be produced from the UI.
+        val items = listOf(
+            summary(1, unread = true, feedId = 10),
+            summary(2, unread = false, feedId = 10),
+            summary(3, unread = true, feedId = 20),
+        )
+        val result = filterItems(items, emptyList(), Scope.Feed(10), onlyUnread = true)
+        assertEquals(listOf(1L), result.map { it.id })
+    }
+
+    @Test
+    fun `filterItems onlyUnread applies inside a folder`() {
+        val items = listOf(
+            summary(1, unread = true, feedId = 10),
+            summary(2, unread = false, feedId = 10),
+            summary(3, unread = true, feedId = 20),
+        )
+        val feeds = listOf(
+            feed(10, folderId = 100),
+            feed(20, folderId = 200),
+        )
+        val result = filterItems(items, feeds, Scope.Folder(100), onlyUnread = true)
+        assertEquals(listOf(1L), result.map { it.id })
+    }
+
+    @Test
+    fun `filterItems onlyUnread applies to starred`() {
+        val items = listOf(
+            summary(1, unread = true, starred = true),
+            summary(2, unread = false, starred = true),
+            summary(3, unread = true, starred = false),
+        )
+        val result = filterItems(items, emptyList(), Scope.Starred, onlyUnread = true)
+        assertEquals(listOf(1L), result.map { it.id })
+    }
+
+    @Test
     fun `filterItems query matches title case-insensitively`() {
         val items = listOf(
             summary(1, unread = true, title = "Butterflies"),

@@ -46,9 +46,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -355,9 +355,12 @@ fun MainScreen(
                                     ),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                            } else if (scope == Scope.All) {
-                                ScopeTitleChip(onlyUnread = onlyUnread, onToggle = onToggleOnlyUnread)
                             } else {
+                                // The title says where you are, nothing else. The
+                                // filter moved to its own action so it can be
+                                // reached from a feed or a folder too, which the
+                                // title-as-control could not do: inside a feed the
+                                // title has to be the feed.
                                 Text(
                                     scopeLabel(scope, folders),
                                     maxLines = 1,
@@ -383,6 +386,23 @@ fun MainScreen(
                             if (searchActive) {
                                 // Search mode: no other actions.
                             } else {
+                                // Same global setting the Settings switch writes,
+                                // now reachable from every scope. Tinted when it is
+                                // filtering, because an icon that looks identical
+                                // either way does not tell you what you are seeing.
+                                IconButton(onClick = onToggleOnlyUnread) {
+                                    Icon(
+                                        Icons.Filled.FilterList,
+                                        contentDescription = stringResource(
+                                            if (onlyUnread) R.string.show_all_articles else R.string.show_only_unread,
+                                        ),
+                                        tint = if (onlyUnread) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            LocalContentColor.current
+                                        },
+                                    )
+                                }
                                 IconButton(onClick = { searchActive = true }) {
                                     Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
                                 }
@@ -599,31 +619,6 @@ private fun FolderOption(label: String, selected: Boolean, onClick: () -> Unit) 
         RadioButton(selected = selected, onClick = onClick)
         Spacer(Modifier.width(8.dp))
         Text(text = label, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-internal fun ScopeTitleChip(onlyUnread: Boolean, onToggle: () -> Unit) {
-    // Reads as a control: the title toggles unread/all.
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable(onClick = onToggle)
-            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-    ) {
-        Text(
-            text = if (onlyUnread) stringResource(R.string.unread_articles)
-            else stringResource(R.string.all_articles),
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Icon(
-            imageVector = Icons.Filled.ArrowDropDown,
-            contentDescription = null,
-        )
     }
 }
 
