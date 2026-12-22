@@ -4,6 +4,17 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.29] - 2026-12-22
+
+### Added
+
+- The article list filters by unread, read or all, from a menu on the filter icon instead of a switch that only knew two of those. "Read" is the one that was missing, and the archive it shows is the reason anybody opens a filter in the first place.
+- The first sync now brings down read articles as well, up to 500 of the most recent ones, so "Read" has something to show on a fresh install instead of whatever happened to be reported since.
+
+### Changed
+
+- The "Show only unread articles" switch in the settings became a three-way choice, matching the menu in the toolbar. Whatever the switch was set to is carried over, so the list you were looking at stays the list you were looking at.
+
 ## [0.2.28] - 2026-12-19
 
 ### Fixed
