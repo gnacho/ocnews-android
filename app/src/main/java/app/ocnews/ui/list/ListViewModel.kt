@@ -12,6 +12,7 @@ import app.ocnews.data.repo.ImagePrefetcher
 import app.ocnews.data.repo.NetworkStatus
 import app.ocnews.data.repo.NewsRepository
 import app.ocnews.data.settings.ImageCacheMode
+import app.ocnews.data.settings.ReadState
 import app.ocnews.data.settings.SearchScope
 import app.ocnews.data.settings.SettingsStore
 import app.ocnews.data.settings.SortOrder
@@ -55,7 +56,7 @@ fun filterItems(
     items: List<ItemSummary>,
     feeds: List<FeedEntity>,
     scope: Scope,
-    onlyUnread: Boolean,
+    readState: ReadState,
     query: String = "",
     sort: SortOrder = SortOrder.NEWEST_FIRST,
     searchIn: SearchScope = SearchScope.TITLE,
@@ -73,11 +74,13 @@ fun filterItems(
     }
     // Articles read while the reader is open stay in the list, so the list
     // behind it does not shift under the pager. They are dropped when the
-    // reader closes or when the unread filter is switched on.
-    val unreadFiltered = if (onlyUnread) {
-        scoped.filter { it.unread || it.id in keepReadIds }
-    } else {
-        scoped
+    // reader closes or when the unread filter is switched on. The same applies
+    // in reverse under READ: an article that just left the unread list has to
+    // stay put while the reader is still on top of it.
+    val unreadFiltered = when (readState) {
+        ReadState.UNREAD -> scoped.filter { it.unread || it.id in keepReadIds }
+        ReadState.READ -> scoped.filter { !it.unread || it.id in keepReadIds }
+        ReadState.ALL -> scoped
     }
     val q = query.trim()
     val searched = if (q.isEmpty()) unreadFiltered else unreadFiltered.filter {
@@ -118,7 +121,7 @@ class ListViewModel(
     private val readThisSession = MutableStateFlow<Set<Long>>(emptySet())
 
     private data class UiFilter(
-        val onlyUnread: Boolean,
+        val readState: ReadState,
         val query: String,
         val sort: SortOrder,
         val searchIn: SearchScope,
@@ -137,9 +140,9 @@ class ListViewModel(
     }
 
     val scopeState: StateFlow<Scope> = scope
-    val onlyUnreadState: StateFlow<Boolean> = settingsStore.settings
-        .map { it.onlyUnread }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val readState: StateFlow<ReadState> = settingsStore.settings
+        .map { it.readState }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ReadState.ALL)
     val searchQuery: StateFlow<String> = _searchQuery
     val fullContent: StateFlow<Map<Long, String>> = _fullContent
     val fullTextFailed: StateFlow<Boolean> = _fullTextFailed
@@ -188,8 +191,8 @@ class ListViewModel(
         repository.observeItems(),
         repository.observeFeeds(),
         scope,
-        combine(onlyUnreadState, _searchQuery, settingsStore.settings, readThisSession) { ou, q, s, keepRead ->
-            UiFilter(ou, q, s.sortOrder, s.searchIn, keepRead)
+        combine(readState, _searchQuery, settingsStore.settings, readThisSession) { rs, q, s, keepRead ->
+            UiFilter(rs, q, s.sortOrder, s.searchIn, keepRead)
         },
         contentMatchIds,
     ) { list, feeds, sc, f, matches ->
@@ -197,7 +200,7 @@ class ListViewModel(
             list,
             feeds,
             sc,
-            f.onlyUnread,
+            f.readState,
             f.query,
             f.sort,
             f.searchIn,
@@ -210,12 +213,13 @@ class ListViewModel(
         scope.value = s
     }
 
-    fun toggleOnlyUnread() {
-        val target = !onlyUnreadState.value
-        // Switching to unread only must show a shorter list right away, so the
-        // articles read in this session stop being kept.
-        if (target) readThisSession.value = emptySet()
-        viewModelScope.launch { settingsStore.setOnlyUnread(target) }
+    fun setReadState(target: ReadState) {
+        if (target == readState.value) return
+        // Narrowing has to show a shorter list right away, so the articles read
+        // in this session stop being kept. ALL keeps them: nothing is hidden
+        // there, and dropping them would shuffle the list under an open reader.
+        if (target != ReadState.ALL) readThisSession.value = emptySet()
+        viewModelScope.launch { settingsStore.setReadState(target) }
     }
 
     fun setSearchQuery(q: String) {

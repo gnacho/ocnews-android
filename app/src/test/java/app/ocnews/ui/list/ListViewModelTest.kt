@@ -2,6 +2,7 @@ package app.ocnews.ui.list
 
 import app.ocnews.data.repo.NetworkStatus
 import app.ocnews.data.repo.NewsRepository
+import app.ocnews.data.settings.ReadState
 import app.ocnews.data.settings.ImageCacheMode
 import app.ocnews.data.settings.SearchScope
 import app.ocnews.data.session.Session
@@ -37,7 +38,7 @@ class ListViewModelTest {
             summary(1, unread = true),
             summary(2, unread = false, starred = true),
         )
-        assertEquals(items, filterItems(items, emptyList(), Scope.All, onlyUnread = false))
+        assertEquals(items, filterItems(items, emptyList(), Scope.All, readState = ReadState.ALL))
     }
 
     @Test
@@ -46,7 +47,7 @@ class ListViewModelTest {
             summary(1, unread = true),
             summary(2, unread = false, starred = true),
         )
-        val result = filterItems(items, emptyList(), Scope.Starred, onlyUnread = false)
+        val result = filterItems(items, emptyList(), Scope.Starred, readState = ReadState.ALL)
         assertEquals(listOf(2L), result.map { it.id })
     }
 
@@ -56,7 +57,7 @@ class ListViewModelTest {
             summary(1, unread = true, feedId = 10),
             summary(2, unread = true, feedId = 20),
         )
-        val result = filterItems(items, emptyList(), Scope.Feed(10), onlyUnread = false)
+        val result = filterItems(items, emptyList(), Scope.Feed(10), readState = ReadState.ALL)
         assertEquals(listOf(1L), result.map { it.id })
     }
 
@@ -70,22 +71,22 @@ class ListViewModelTest {
             feed(10, folderId = 100),
             feed(20, folderId = 200),
         )
-        val result = filterItems(items, feeds, Scope.Folder(100), onlyUnread = false)
+        val result = filterItems(items, feeds, Scope.Folder(100), readState = ReadState.ALL)
         assertEquals(listOf(1L), result.map { it.id })
     }
 
     @Test
-    fun `filterItems onlyUnread filters read items`() {
+    fun `filterItems unread filters read items`() {
         val items = listOf(
             summary(1, unread = true),
             summary(2, unread = false),
         )
-        val result = filterItems(items, emptyList(), Scope.All, onlyUnread = true)
+        val result = filterItems(items, emptyList(), Scope.All, readState = ReadState.UNREAD)
         assertEquals(listOf(1L), result.map { it.id })
     }
 
     @Test
-    fun `filterItems onlyUnread applies inside a feed`() {
+    fun `filterItems unread applies inside a feed`() {
         // The filter used to be reachable only from All, so this combination
         // existed in the model and could not be produced from the UI.
         val items = listOf(
@@ -93,12 +94,12 @@ class ListViewModelTest {
             summary(2, unread = false, feedId = 10),
             summary(3, unread = true, feedId = 20),
         )
-        val result = filterItems(items, emptyList(), Scope.Feed(10), onlyUnread = true)
+        val result = filterItems(items, emptyList(), Scope.Feed(10), readState = ReadState.UNREAD)
         assertEquals(listOf(1L), result.map { it.id })
     }
 
     @Test
-    fun `filterItems onlyUnread applies inside a folder`() {
+    fun `filterItems unread applies inside a folder`() {
         val items = listOf(
             summary(1, unread = true, feedId = 10),
             summary(2, unread = false, feedId = 10),
@@ -108,19 +109,83 @@ class ListViewModelTest {
             feed(10, folderId = 100),
             feed(20, folderId = 200),
         )
-        val result = filterItems(items, feeds, Scope.Folder(100), onlyUnread = true)
+        val result = filterItems(items, feeds, Scope.Folder(100), readState = ReadState.UNREAD)
         assertEquals(listOf(1L), result.map { it.id })
     }
 
     @Test
-    fun `filterItems onlyUnread applies to starred`() {
+    fun `filterItems unread applies to starred`() {
         val items = listOf(
             summary(1, unread = true, starred = true),
             summary(2, unread = false, starred = true),
             summary(3, unread = true, starred = false),
         )
-        val result = filterItems(items, emptyList(), Scope.Starred, onlyUnread = true)
+        val result = filterItems(items, emptyList(), Scope.Starred, readState = ReadState.UNREAD)
         assertEquals(listOf(1L), result.map { it.id })
+    }
+
+    @Test
+    fun `filterItems read shows only the read ones`() {
+        // The state the boolean could not express, and the reason #172 exists.
+        val items = listOf(
+            summary(1, unread = true),
+            summary(2, unread = false),
+            summary(3, unread = false),
+        )
+        val result = filterItems(items, emptyList(), Scope.All, readState = ReadState.READ)
+        assertEquals(listOf(2L, 3L), result.map { it.id })
+    }
+
+    @Test
+    fun `filterItems read applies inside a feed`() {
+        val items = listOf(
+            summary(1, unread = false, feedId = 10),
+            summary(2, unread = true, feedId = 10),
+            summary(3, unread = false, feedId = 20),
+        )
+        val result = filterItems(items, emptyList(), Scope.Feed(10), readState = ReadState.READ)
+        assertEquals(listOf(1L), result.map { it.id })
+    }
+
+    @Test
+    fun `filterItems read keeps starred read articles`() {
+        // Starred has always shown read articles; narrowing to read must not
+        // turn that into a different list than the one Starred already shows.
+        val items = listOf(
+            summary(1, unread = false, starred = true),
+            summary(2, unread = true, starred = true),
+            summary(3, unread = false, starred = false),
+        )
+        val result = filterItems(items, emptyList(), Scope.Starred, readState = ReadState.READ)
+        assertEquals(listOf(1L), result.map { it.id })
+    }
+
+    @Test
+    fun `filterItems read keeps an article still open in the reader`() {
+        // Mirror image of the unread case: under READ an article that was just
+        // marked unread from the reader must not vanish from under the pager.
+        val items = listOf(
+            summary(1, unread = true),
+            summary(2, unread = false),
+        )
+        val result = filterItems(
+            items,
+            emptyList(),
+            Scope.All,
+            readState = ReadState.READ,
+            keepReadIds = setOf(1L),
+        )
+        assertEquals(listOf(1L, 2L), result.map { it.id })
+    }
+
+    @Test
+    fun `filterItems all shows both`() {
+        val items = listOf(
+            summary(1, unread = true),
+            summary(2, unread = false),
+        )
+        val result = filterItems(items, emptyList(), Scope.All, readState = ReadState.ALL)
+        assertEquals(listOf(1L, 2L), result.map { it.id })
     }
 
     @Test
@@ -130,7 +195,7 @@ class ListViewModelTest {
             summary(2, unread = true, title = "Other"),
             summary(3, unread = true, title = "Butterfly effect"),
         )
-        val result = filterItems(items, emptyList(), Scope.All, onlyUnread = false, query = "butterfl")
+        val result = filterItems(items, emptyList(), Scope.All, readState = ReadState.ALL, query = "butterfl")
         assertEquals(listOf(1L, 3L), result.map { it.id })
     }
 
@@ -145,7 +210,7 @@ class ListViewModelTest {
             items,
             emptyList(),
             Scope.All,
-            onlyUnread = true,
+            readState = ReadState.UNREAD,
             keepReadIds = setOf(1L),
         )
         assertEquals(listOf(1L, 2L), result.map { it.id })
@@ -161,7 +226,7 @@ class ListViewModelTest {
             items,
             emptyList(),
             Scope.All,
-            onlyUnread = false,
+            readState = ReadState.ALL,
             query = "butterfl",
             searchIn = SearchScope.CONTENT,
             contentMatchIds = setOf(2L),
@@ -180,7 +245,7 @@ class ListViewModelTest {
             items,
             emptyList(),
             Scope.All,
-            onlyUnread = false,
+            readState = ReadState.ALL,
             query = "butterfl",
             searchIn = SearchScope.BOTH,
             contentMatchIds = setOf(3L),
@@ -491,16 +556,19 @@ class ListViewModelTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `toggleOnlyUnread flips the flag`() = runTest {
+    fun `setReadState stores the chosen state`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val (vm) = viewModel()
-            assertFalse(vm.onlyUnreadState.value)
+            assertEquals(ReadState.ALL, vm.readState.value)
 
-            vm.toggleOnlyUnread()
+            vm.setReadState(ReadState.READ)
             advanceUntilIdle()
+            assertEquals(ReadState.READ, vm.readState.value)
 
-            assertTrue(vm.onlyUnreadState.value)
+            vm.setReadState(ReadState.UNREAD)
+            advanceUntilIdle()
+            assertEquals(ReadState.UNREAD, vm.readState.value)
         } finally {
             Dispatchers.resetMain()
         }
@@ -508,7 +576,7 @@ class ListViewModelTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `toggleOnlyUnread drops the articles read in this session`() = runTest {
+    fun `narrowing to unread drops the articles read in this session`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val dao = FakeItemDao()
@@ -527,10 +595,10 @@ class ListViewModelTest {
             )
             advanceUntilIdle()
 
-            vm.toggleOnlyUnread()
+            vm.setReadState(ReadState.UNREAD)
             advanceUntilIdle()
 
-            assertTrue(vm.onlyUnreadState.value)
+            assertEquals(ReadState.UNREAD, vm.readState.value)
             assertEquals(listOf(2L), vm.items.value.map { it.id })
         } finally {
             Dispatchers.resetMain()
@@ -548,7 +616,7 @@ class ListViewModelTest {
                 summary(2, unread = true),
             )
             val settings = FakeSettingsStore()
-            settings.setOnlyUnread(true)
+            settings.setReadState(ReadState.UNREAD)
             // A sync also clears the session, so keep it out of the way.
             settings.setSyncOnStart(false)
             val (vm, _) = viewModel(itemDao = dao, settingsStore = settings)

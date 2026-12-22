@@ -272,7 +272,7 @@ class MainActivity : ComponentActivity() {
                         val feeds by listViewModel.feeds.collectAsStateWithLifecycle()
                         val items by listViewModel.items.collectAsStateWithLifecycle()
                         val scope by listViewModel.scopeState.collectAsStateWithLifecycle()
-                        val onlyUnread by listViewModel.onlyUnreadState.collectAsStateWithLifecycle()
+                        val readState by listViewModel.readState.collectAsStateWithLifecycle()
                         val syncing by listViewModel.syncing.collectAsStateWithLifecycle()
                         val unreadCount by listViewModel.unreadCount.collectAsStateWithLifecycle()
                         val starredCount by listViewModel.starredCount.collectAsStateWithLifecycle()
@@ -291,7 +291,7 @@ class MainActivity : ComponentActivity() {
                             feeds = feeds,
                             items = items,
                             scope = scope,
-                            onlyUnread = onlyUnread,
+                            readState = readState,
                             syncing = syncing,
                             unreadCount = unreadCount,
                             starredCount = starredCount,
@@ -322,7 +322,7 @@ class MainActivity : ComponentActivity() {
                             onLoadDetail = listViewModel::loadItemDetail,
                             addFeedViewModel = addFeedViewModel,
                             onSelectScope = listViewModel::selectScope,
-                            onToggleOnlyUnread = listViewModel::toggleOnlyUnread,
+                            onSetReadState = listViewModel::setReadState,
                             onToggleRead = listViewModel::toggleRead,
                             onToggleStarred = listViewModel::toggleStarred,
                             onSync = listViewModel::sync,

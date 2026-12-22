@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.ocnews.data.settings.AppSettings
 import app.ocnews.data.settings.FeedListStyle
+import app.ocnews.data.settings.ReadState
 import app.ocnews.data.settings.SearchScope
 import app.ocnews.data.settings.ImageCacheMode
 import app.ocnews.data.settings.SettingsStore
@@ -33,8 +34,8 @@ class SettingsViewModel(private val settingsStore: SettingsStore) : ViewModel() 
         viewModelScope.launch { settingsStore.setSyncOnStart(value) }
     }
 
-    fun setOnlyUnread(value: Boolean) {
-        viewModelScope.launch { settingsStore.setOnlyUnread(value) }
+    fun setReadState(state: ReadState) {
+        viewModelScope.launch { settingsStore.setReadState(state) }
     }
 
     fun setSwipeRight(action: SwipeAction) {

@@ -6,6 +6,7 @@ import app.ocnews.data.remote.dto.FolderDto
 import app.ocnews.data.remote.dto.FoldersResponse
 import app.ocnews.data.remote.dto.ItemDto
 import app.ocnews.data.remote.dto.ItemsResponse
+import app.ocnews.testutil.ItemsCall
 import app.ocnews.testutil.FakeFeedDao
 import app.ocnews.testutil.FakeFolderDao
 import app.ocnews.testutil.FakeItemDao
@@ -100,8 +101,14 @@ class SyncEngineTest {
         assertEquals(1, feedDao.feeds.size)
         // The same item arrives twice (unread + starred) and REPLACE keeps one row.
         assertEquals(1, itemDao.items.size)
+        // Unread unbounded, read capped, starred unbounded. readState travels
+        // next to getRead so an older server still answers the same thing.
         assertEquals(
-            listOf(Triple(3, false, -1), Triple(2, true, -1)),
+            listOf(
+                ItemsCall(3, false, "unread", -1),
+                ItemsCall(3, true, "read", SyncEngine.READ_BACKLOG),
+                ItemsCall(2, true, null, -1),
+            ),
             api.itemsCalls,
         )
     }

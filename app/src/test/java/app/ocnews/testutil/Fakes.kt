@@ -24,6 +24,7 @@ import app.ocnews.data.remote.dto.UserResponse
 import app.ocnews.data.remote.dto.VersionResponse
 import app.ocnews.data.session.Session
 import app.ocnews.data.session.SessionStore
+import app.ocnews.data.settings.ReadState
 import app.ocnews.data.settings.AppSettings
 import app.ocnews.data.settings.FeedListStyle
 import app.ocnews.data.settings.ImageCacheMode
@@ -130,7 +131,7 @@ class FakeSettingsStore : SettingsStore {
         state.value = state.value.copy(syncIntervalMinutes = minutes)
     }
     override suspend fun setSyncOnStart(value: Boolean) { state.value = state.value.copy(syncOnStart = value) }
-    override suspend fun setOnlyUnread(value: Boolean) { state.value = state.value.copy(onlyUnread = value) }
+    override suspend fun setReadState(state: ReadState) { this.state.value = this.state.value.copy(readState = state) }
     override suspend fun setSwipeRight(action: SwipeAction) { state.value = state.value.copy(swipeRight = action) }
     override suspend fun setSwipeLeft(action: SwipeAction) { state.value = state.value.copy(swipeLeft = action) }
     override suspend fun setSortOrder(order: SortOrder) { state.value = state.value.copy(sortOrder = order) }
@@ -273,7 +274,7 @@ class FakeNewsApi(
     val markReadCalls = mutableListOf<List<Long>>()
     val markStarCalls = mutableListOf<List<Long>>()
     val markUnstarCalls = mutableListOf<List<Long>>()
-    val itemsCalls = mutableListOf<Triple<Int, Boolean, Int>>() // type, getRead, batchSize
+    val itemsCalls = mutableListOf<ItemsCall>()
     val itemsUpdatedLastModified = mutableListOf<Long>()
     val createFolderCalls = mutableListOf<String>()
     val createFeedCalls = mutableListOf<Pair<String, Long?>>()
@@ -313,11 +314,12 @@ class FakeNewsApi(
         type: Int,
         id: Long?,
         getRead: Boolean,
+        readState: String?,
         batchSize: Int,
         offset: Long?,
         oldestFirst: Boolean,
     ): ItemsResponse {
-        itemsCalls.add(Triple(type, getRead, batchSize))
+        itemsCalls.add(ItemsCall(type, getRead, readState, batchSize))
         return itemsResponse
     }
 
@@ -338,3 +340,12 @@ class FakeNewsApi(
     override suspend fun markUnstarMultiple(body: MarkMultipleRequest) { markUnstarCalls.add(body.items) }
     override suspend fun markAllRead() { markAllReadCalls++ }
 }
+
+// What a call to /items asked for. Named rather than a Triple: with readState
+// in the mix a failing assertion on positional fields is a riddle.
+data class ItemsCall(
+    val type: Int,
+    val getRead: Boolean,
+    val readState: String?,
+    val batchSize: Int,
+)
