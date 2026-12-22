@@ -46,6 +46,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
@@ -152,6 +153,7 @@ import app.ocnews.data.local.ItemEntity
 import app.ocnews.data.local.ItemSummary
 import app.ocnews.data.settings.AppSettings
 import app.ocnews.data.settings.FeedListStyle
+import app.ocnews.data.settings.ReadState
 import app.ocnews.data.settings.SwipeAction
 import app.ocnews.ui.addfeed.AddFeedDialog
 import app.ocnews.ui.addfeed.AddFeedViewModel
@@ -181,6 +183,14 @@ import kotlin.math.abs
 
 private val StarGold = Color(0xFFFFB300)
 
+// Menu order is narrowest first, matching the web extension's selector, so the
+// two clients do not disagree about what the filter looks like.
+private val READ_STATE_LABELS = listOf(
+    ReadState.UNREAD to R.string.read_state_unread,
+    ReadState.READ to R.string.read_state_read,
+    ReadState.ALL to R.string.read_state_all,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
@@ -188,7 +198,7 @@ fun MainScreen(
     feeds: List<FeedEntity>,
     items: List<ItemSummary>,
     scope: Scope,
-    onlyUnread: Boolean,
+    readState: ReadState,
     syncing: Boolean,
     unreadCount: Int,
     starredCount: Int,
@@ -219,7 +229,7 @@ fun MainScreen(
     onLoadDetail: (Long) -> Unit,
     addFeedViewModel: AddFeedViewModel,
     onSelectScope: (Scope) -> Unit,
-    onToggleOnlyUnread: () -> Unit,
+    onSetReadState: (ReadState) -> Unit,
     onToggleRead: (Long, Boolean) -> Unit,
     onToggleStarred: (Long, Boolean) -> Unit,
     onSync: () -> Unit,
@@ -236,6 +246,7 @@ fun MainScreen(
     var showAddFeed by remember { mutableStateOf(false) }
     var searchActive by remember { mutableStateOf(false) }
     var profileMenuOpen by remember { mutableStateOf(false) }
+    var readStateMenuOpen by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -386,22 +397,50 @@ fun MainScreen(
                             if (searchActive) {
                                 // Search mode: no other actions.
                             } else {
-                                // Same global setting the Settings switch writes,
-                                // now reachable from every scope. Tinted when it is
-                                // filtering, because an icon that looks identical
-                                // either way does not tell you what you are seeing.
-                                IconButton(onClick = onToggleOnlyUnread) {
-                                    Icon(
-                                        Icons.Filled.FilterList,
-                                        contentDescription = stringResource(
-                                            if (onlyUnread) R.string.show_all_articles else R.string.show_only_unread,
-                                        ),
-                                        tint = if (onlyUnread) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            LocalContentColor.current
-                                        },
-                                    )
+                                // Same global setting the Settings row writes, now
+                                // reachable from every scope. A menu rather than a
+                                // toggle: there are three states, and cycling an
+                                // icon through three is a guessing game. Tinted
+                                // while it is filtering, because an icon that looks
+                                // identical either way does not tell you what you
+                                // are seeing.
+                                var readStateMenuY by remember { mutableIntStateOf(0) }
+                                Box(
+                                    Modifier.onGloballyPositioned { coords ->
+                                        readStateMenuY = (coords.positionInRoot().y + coords.size.height).toInt()
+                                    },
+                                ) {
+                                    IconButton(onClick = { readStateMenuOpen = true }) {
+                                        Icon(
+                                            Icons.Filled.FilterList,
+                                            contentDescription = stringResource(R.string.show_articles),
+                                            tint = if (readState == ReadState.ALL) {
+                                                LocalContentColor.current
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            },
+                                        )
+                                    }
+                                    AppMenu(
+                                        expanded = readStateMenuOpen,
+                                        onDismissRequest = { readStateMenuOpen = false },
+                                        topOffset = with(LocalDensity.current) { readStateMenuY.toDp() },
+                                    ) {
+                                        READ_STATE_LABELS.forEach { (state, label) ->
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(label)) },
+                                                trailingIcon = {
+                                                    if (state == readState) {
+                                                        Icon(Icons.Filled.Check, contentDescription = null)
+                                                    }
+                                                },
+                                                onClick = {
+                                                    readStateMenuOpen = false
+                                                    onSetReadState(state)
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
                                 IconButton(onClick = { searchActive = true }) {
                                     Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))

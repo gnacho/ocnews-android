@@ -63,11 +63,17 @@ interface NewsApi {
     @PUT("feeds/{id}/rename")
     suspend fun renameFeed(@Path("id") id: Long, @Body body: RenameFeedRequest)
 
+    // readState asks for one of unread / read / all. getRead is the News spec's
+    // "include the read ones too", a boolean that cannot ask for the read ones
+    // on their own, so it travels alongside rather than being replaced: a
+    // server that does not know readState - Nextcloud News, or an ocapps older
+    // than 0.1.33 - keeps answering exactly what it answers today.
     @GET("items")
     suspend fun items(
         @Query("type") type: Int = 3,
         @Query("id") id: Long? = null,
         @Query("getRead") getRead: Boolean = false,
+        @Query("readState") readState: String? = null,
         @Query("batchSize") batchSize: Int = -1,
         @Query("offset") offset: Long? = null,
         @Query("oldestFirst") oldestFirst: Boolean = false,

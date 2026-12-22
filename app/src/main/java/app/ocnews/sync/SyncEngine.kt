@@ -5,6 +5,7 @@ import app.ocnews.data.local.FolderDao
 import app.ocnews.data.local.ItemDao
 import app.ocnews.data.remote.NewsApi
 import app.ocnews.data.remote.dto.MarkMultipleRequest
+import app.ocnews.data.settings.ReadState
 import app.ocnews.data.toEntity
 import app.ocnews.util.resolveUrl
 
@@ -21,8 +22,30 @@ class SyncEngine(
         refreshFoldersAndFeeds()
 
         // Unread items: type=3 (all), getRead=false, batchSize=-1, oldest first.
-        val unread = api.items(type = 3, getRead = false, batchSize = -1, oldestFirst = true)
+        val unread = api.items(
+            type = 3,
+            getRead = false,
+            readState = ReadState.UNREAD.wire,
+            batchSize = -1,
+            oldestFirst = true,
+        )
         itemDao.upsertAll(withOfflineText(unread.items.map { it.toEntity() }))
+
+        // Read items. The list is filtered over Room, so without this the
+        // "Read" state would show an almost empty archive on a fresh install -
+        // only what /items/updated happened to report since (#172). Bounded, so
+        // a long-standing account does not spend its first sync on history it
+        // may never open; the newest are the ones anybody goes looking for.
+        val read = api.items(
+            type = 3,
+            getRead = true,
+            readState = ReadState.READ.wire,
+            batchSize = READ_BACKLOG,
+            oldestFirst = false,
+        )
+        // A server that does not know readState answers getRead=true with read
+        // AND unread, so filter rather than trusting the response.
+        itemDao.upsertAll(withOfflineText(read.items.filter { !it.unread }.map { it.toEntity() }))
 
         // Starred items (may include read ones).
         val starred = api.items(type = 2, getRead = true, batchSize = -1, oldestFirst = true)
@@ -85,5 +108,11 @@ class SyncEngine(
 
     companion object {
         const val BATCH_SIZE = 300
+
+        // How many read articles the first sync brings down. The unread pull
+        // above is unbounded because unread is what the app is for; history is
+        // not, so it gets a ceiling. Two months of heavy reading, roughly, and
+        // the server prunes past its own retention anyway.
+        const val READ_BACKLOG = 500
     }
 }

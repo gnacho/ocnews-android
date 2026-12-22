@@ -48,6 +48,7 @@ import app.ocnews.BuildConfig
 import app.ocnews.R
 import app.ocnews.ui.common.AppMenu
 import app.ocnews.data.settings.FeedListStyle
+import app.ocnews.data.settings.ReadState
 import app.ocnews.data.settings.SearchScope
 import app.ocnews.data.settings.ImageCacheMode
 import app.ocnews.data.settings.SortOrder
@@ -76,6 +77,12 @@ private val swipeOptions = listOf(
     R.string.swipe_star to SwipeAction.STAR,
     R.string.swipe_read to SwipeAction.READ,
     R.string.swipe_nothing to SwipeAction.NOTHING,
+)
+
+private val readStateOptions = listOf(
+    R.string.read_state_unread to ReadState.UNREAD,
+    R.string.read_state_read to ReadState.READ,
+    R.string.read_state_all to ReadState.ALL,
 )
 
 private val sortOptions = listOf(
@@ -215,7 +222,7 @@ fun SettingsScreen(
             }
             ActionRow(R.string.import_opml, icon = true) { onImportOpml() }
             SwitchRow(R.string.sync_on_start, settings.syncOnStart, viewModel::setSyncOnStart)
-            SwitchRow(R.string.only_unread_default, settings.onlyUnread, viewModel::setOnlyUnread)
+            ChoiceRow(R.string.show_articles, settings.readState, readStateOptions, viewModel::setReadState)
             ChoiceRow(R.string.swipe_right_action, settings.swipeRight, swipeOptions, viewModel::setSwipeRight)
             ChoiceRow(R.string.swipe_left_action, settings.swipeLeft, swipeOptions, viewModel::setSwipeLeft)
             ChoiceRow(R.string.sort_order, settings.sortOrder, sortOptions, viewModel::setSortOrder)

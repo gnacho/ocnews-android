@@ -2,8 +2,8 @@ package app.ocnews.data.settings
 
 import android.content.Context
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -20,6 +20,19 @@ enum class SortOrder { NEWEST_FIRST, OLDEST_FIRST }
 
 enum class SearchScope { TITLE, CONTENT, BOTH }
 
+// Which articles the list shows. This replaced a boolean "only unread", which
+// could not express "the ones I have read" - and that archive is the whole
+// reason anybody looks for a filter (#172).
+enum class ReadState {
+    UNREAD,
+    READ,
+    ALL,
+    ;
+
+    // The wire value of the readState query parameter.
+    val wire: String get() = name.lowercase()
+}
+
 enum class FeedListStyle { THUMBNAILS, TITLES_ONLY }
 
 enum class TextSize { SMALL, DEFAULT, LARGE }
@@ -31,7 +44,7 @@ data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val syncIntervalMinutes: Int = 15,
     val syncOnStart: Boolean = true,
-    val onlyUnread: Boolean = false,
+    val readState: ReadState = ReadState.ALL,
     val swipeRight: SwipeAction = SwipeAction.STAR,
     val swipeLeft: SwipeAction = SwipeAction.READ,
     val sortOrder: SortOrder = SortOrder.NEWEST_FIRST,
@@ -57,7 +70,7 @@ interface SettingsStore {
     suspend fun setTheme(mode: ThemeMode)
     suspend fun setSyncInterval(minutes: Int)
     suspend fun setSyncOnStart(value: Boolean)
-    suspend fun setOnlyUnread(value: Boolean)
+    suspend fun setReadState(state: ReadState)
     suspend fun setSwipeRight(action: SwipeAction)
     suspend fun setSwipeLeft(action: SwipeAction)
     suspend fun setSortOrder(order: SortOrder)
@@ -77,10 +90,23 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 private inline fun <reified T : Enum<T>> decode(name: String?, default: T): T =
     name?.let { runCatching { enumValueOf<T>(it) }.getOrNull() } ?: default
 
+// Migration: once read_state exists it wins. Before that the old boolean
+// decides - true meant "only unread", false meant the list showed everything -
+// so an upgrade keeps whatever filter was in effect instead of snapping back to
+// the default. Top-level and pure so the migration is testable without a
+// DataStore, which is the part that would be embarrassing to get wrong.
+internal fun migrateReadState(stored: String?, legacyOnlyUnread: Boolean?): ReadState {
+    stored?.let { return decode(it, ReadState.ALL) }
+    return if (legacyOnlyUnread == true) ReadState.UNREAD else ReadState.ALL
+}
+
 class DataStoreSettingsStore(private val context: Context) : SettingsStore {
     private val kTheme = stringPreferencesKey("theme")
     private val kInterval = intPreferencesKey("sync_interval_minutes")
     private val kSyncOnStart = booleanPreferencesKey("sync_on_start")
+    private val kReadState = stringPreferencesKey("read_state")
+    // Read-only now: the boolean this replaced, kept so an upgrade does not
+    // silently reset the filter somebody had switched on.
     private val kOnlyUnread = booleanPreferencesKey("only_unread")
     private val kSwipeRight = stringPreferencesKey("swipe_right")
     private val kSwipeLeft = stringPreferencesKey("swipe_left")
@@ -100,7 +126,7 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
             theme = decode(p[kTheme], ThemeMode.SYSTEM),
             syncIntervalMinutes = p[kInterval] ?: 15,
             syncOnStart = p[kSyncOnStart] ?: true,
-            onlyUnread = p[kOnlyUnread] ?: false,
+            readState = migrateReadState(p[kReadState], p[kOnlyUnread]),
             swipeRight = decode(p[kSwipeRight], SwipeAction.STAR),
             swipeLeft = decode(p[kSwipeLeft], SwipeAction.READ),
             sortOrder = decode(p[kSortOrder], SortOrder.NEWEST_FIRST),
@@ -128,8 +154,8 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
         context.dataStore.edit { it[kSyncOnStart] = value }
     }
 
-    override suspend fun setOnlyUnread(value: Boolean) {
-        context.dataStore.edit { it[kOnlyUnread] = value }
+    override suspend fun setReadState(state: ReadState) {
+        context.dataStore.edit { it[kReadState] = state.name }
     }
 
     override suspend fun setSwipeRight(action: SwipeAction) {
