@@ -32,6 +32,8 @@ data class LoginUiState(
     val browserLoginWaiting: Boolean = false,
     // Technical detail of the last failure, shown under the message.
     val detail: String? = null,
+    // Localised advice for the last failure, shown under the detail.
+    val hintRes: Int? = null,
     // Connection report produced by the diagnostics button.
     val diagnostic: List<String>? = null,
     val diagnosticRunning: Boolean = false,
@@ -55,7 +57,7 @@ class LoginViewModel(
         if (s.loading) return
         viewModelScope.launch {
             _state.update {
-                it.copy(loading = true, errorRes = null, errorArgs = emptyList(), detail = null)
+                it.copy(loading = true, errorRes = null, errorArgs = emptyList(), detail = null, hintRes = null)
             }
             val server = normalizeServerUrl(s.serverUrl)
             when (val probe = serverProbe.check(server)) {
@@ -65,6 +67,7 @@ class LoginViewModel(
                             loading = false,
                             errorRes = R.string.err_server_not_found,
                             detail = probe.detail,
+                            hintRes = if (probe.privateIp) R.string.err_private_ip_hint else null,
                         )
                     }
                     return@launch
@@ -91,6 +94,7 @@ class LoginViewModel(
                     errorRes = null,
                     errorArgs = emptyList(),
                     detail = null,
+                    hintRes = null,
                 )
             }
             when (val probe = serverProbe.check(server)) {
@@ -100,6 +104,7 @@ class LoginViewModel(
                             browserLoginWaiting = false,
                             errorRes = R.string.err_server_not_found,
                             detail = probe.detail,
+                            hintRes = if (probe.privateIp) R.string.err_private_ip_hint else null,
                         )
                     }
                     return@launch
@@ -109,7 +114,7 @@ class LoginViewModel(
             val started = runCatching { loginFlow.start(server) }
             val start = started.getOrNull()
             if (start == null) {
-                val reason = started.exceptionOrNull()?.message ?: "sin respuesta"
+                val reason = started.exceptionOrNull()?.message ?: "no response"
                 debugLog { "login v2 start failed: $reason" }
                 _state.update {
                     it.copy(
@@ -174,7 +179,7 @@ class LoginViewModel(
             _state.update { it.copy(diagnosticRunning = true, diagnostic = null) }
             val report = runCatching {
                 diagnostics.run(normalizeServerUrl(s.serverUrl), s.username.trim(), s.token.trim())
-            }.getOrElse { listOf("diagnóstico falló: ${it.message}") }
+            }.getOrElse { listOf("diagnostics failed: ${it.message}") }
             _state.update { it.copy(diagnosticRunning = false, diagnostic = report) }
         }
     }
@@ -194,9 +199,9 @@ class LoginViewModel(
             // firewall block) from "the API answers but not this request".
             val probe = runCatching { serverProbe.check(server) }.getOrNull()
             val where = when (probe) {
-                is ServerProbe.Result.Failed -> "status.php: ${probe.detail}"
-                is ServerProbe.Result.Ok -> "status.php OK (${probe.version}), API sin respuesta"
-                null -> "status.php: sin respuesta"
+                is ServerProbe.Result.Failed -> probe.detail
+                is ServerProbe.Result.Ok -> "status.php OK (${probe.version}), API: no response"
+                null -> "status.php: no response"
             }
             _state.update {
                 it.copy(
@@ -204,6 +209,11 @@ class LoginViewModel(
                     errorRes = R.string.err_login_timeout,
                     errorArgs = emptyList(),
                     detail = "${LOGIN_TIMEOUT_MS / 1000}s · $where",
+                    hintRes = if ((probe as? ServerProbe.Result.Failed)?.privateIp == true) {
+                        R.string.err_private_ip_hint
+                    } else {
+                        null
+                    },
                 )
             }
             return

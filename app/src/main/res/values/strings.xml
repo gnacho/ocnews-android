@@ -54,6 +54,7 @@
     <string name="waiting_browser">Waiting for you to authorise in the browser…</string>
     <string name="browser_unavailable">No browser available. The login link has been copied to the clipboard.</string>
     <string name="err_server_not_found">No Nextcloud or OpenCloud found at that address. Check the URL.</string>
+    <string name="err_private_ip_hint">The name resolves to a private IP address. Check your local DNS or use the public URL.</string>
     <string name="open_browser_again">Open in the browser again</string>
     <string name="copy_link">Copy link</string>
     <string name="link_copied">Link copied. Open it in any browser and finish there.</string>

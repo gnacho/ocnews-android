@@ -24,7 +24,9 @@ class ServerProbe(
 ) : ServerChecker {
     sealed interface Result {
         data class Ok(val version: String) : Result
-        data class Failed(val detail: String) : Result
+        // privateIp: the host only resolves to private addresses, which the
+        // UI explains in the user's language.
+        data class Failed(val detail: String, val privateIp: Boolean = false) : Result
     }
 
     override suspend fun check(serverUrl: String): Result = withContext(Dispatchers.IO) {
@@ -51,13 +53,7 @@ class ServerProbe(
                     .all { app.ocnews.util.isPrivateAddress(it) }
             }.getOrDefault(false)
             val reason = e.message ?: e::class.java.simpleName
-            Result.Failed(
-                if (privateIp) {
-                    "status.php: $reason (el nombre resuelve a una IP privada; revisa el DNS local o usa la URL pública)"
-                } else {
-                    "status.php: $reason"
-                }
-            )
+            Result.Failed("status.php: $reason", privateIp = privateIp)
         }
     }
 }

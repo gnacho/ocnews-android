@@ -22,11 +22,11 @@ class ServerDiagnostics {
             val url = try {
                 URL(serverUrl.trimEnd('/'))
             } catch (e: Exception) {
-                return@withContext listOf("URL inválida: ${e.message}")
+                return@withContext listOf("invalid URL: ${e.message}")
             }
             val host = url.host
             val port = if (url.port > 0) url.port else 443
-            lines += "servidor: $host:$port"
+            lines += "server: $host:$port"
 
             // 1) DNS
             val started = System.currentTimeMillis()
@@ -39,13 +39,13 @@ class ServerDiagnostics {
                         list.joinToString(", ") { it.hostAddress ?: "?" }
                     val privateOnly = list.all { isPrivateAddress(it) }
                     if (privateOnly) {
-                        detail + "\n   AVISO: solo direcciones privadas. En tu red local el nombre apunta " +
-                            "a un servidor interno; fuera de ella no funcionará."
+                        detail + "\n   WARNING: private addresses only. The name points to an internal " +
+                            "server on this network and will not work outside it."
                     } else {
                         detail
                     }
                 }
-                else -> "1) DNS FALLA (${dnsMs}ms): ${addresses.exceptionOrNull()?.javaClass?.simpleName} " +
+                else -> "1) DNS FAIL (${dnsMs}ms): ${addresses.exceptionOrNull()?.javaClass?.simpleName} " +
                     "${addresses.exceptionOrNull()?.message}"
             }
 
@@ -61,7 +61,7 @@ class ServerDiagnostics {
             lines += if (tcp.isSuccess) {
                 "2) TCP OK (${tcpMs}ms): ${tcp.getOrThrow()}"
             } else {
-                "2) TCP FALLA (${tcpMs}ms): ${tcp.exceptionOrNull()?.javaClass?.simpleName} " +
+                "2) TCP FAIL (${tcpMs}ms): ${tcp.exceptionOrNull()?.javaClass?.simpleName} " +
                     "${tcp.exceptionOrNull()?.message}"
             }
 
@@ -80,7 +80,7 @@ class ServerDiagnostics {
             lines += if (tls.isSuccess) {
                 "3) TLS OK (${tlsMs}ms): ${tls.getOrThrow()}"
             } else {
-                "3) TLS FALLA (${tlsMs}ms): ${tls.exceptionOrNull()?.javaClass?.simpleName} " +
+                "3) TLS FAIL (${tlsMs}ms): ${tls.exceptionOrNull()?.javaClass?.simpleName} " +
                     "${tls.exceptionOrNull()?.message}"
             }
 
@@ -92,7 +92,7 @@ class ServerDiagnostics {
             // 4) status.php
             lines += httpStep(client, "4) status.php", "${serverUrl.trimEnd('/')}/status.php", null)
 
-            // 5) version endpoint con las credenciales
+            // 5) version endpoint with the credentials
             val basic = okhttp3.Credentials.basic(username, token)
             lines += httpStep(
                 client,
@@ -114,7 +114,7 @@ class ServerDiagnostics {
                 "$label: HTTP ${response.code} (${System.currentTimeMillis() - started}ms) $body"
             }
         } catch (e: Exception) {
-            "$label: FALLA (${System.currentTimeMillis() - started}ms) ${e.javaClass.simpleName}: ${e.message}"
+            "$label: FAIL (${System.currentTimeMillis() - started}ms) ${e.javaClass.simpleName}: ${e.message}"
         }
     }
 }

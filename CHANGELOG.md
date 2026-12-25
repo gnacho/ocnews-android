@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Status bar and navigation bar icons were white on the light theme and barely visible. They now follow the app theme, including the in-app light/dark setting.
+- The login error for a server name that only resolves to private addresses was shown in Spanish whatever the app language. The advice is now translated, and the technical detail and the connection report no longer mix in Spanish words.
 
 ## [0.2.29] - 2026-12-22
 
