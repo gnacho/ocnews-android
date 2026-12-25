@@ -31,8 +31,8 @@ android {
         applicationId = "app.ocnews"
         minSdk = 29
         targetSdk = 37
-        versionCode = 66
-        versionName = "0.2.29"
+        versionCode = 67
+        versionName = "0.2.30"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
