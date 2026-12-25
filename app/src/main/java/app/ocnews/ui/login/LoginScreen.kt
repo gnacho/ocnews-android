@@ -159,6 +159,14 @@ fun LoginScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        state.hintRes?.let { hint ->
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Spacer(Modifier.height(16.dp))
         // Nextcloud: reuse the account already configured in the Nextcloud app.
         if (provider == ServerProvider.NEXTCLOUD) {

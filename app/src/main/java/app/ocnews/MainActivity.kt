@@ -159,7 +159,7 @@ class MainActivity : ComponentActivity() {
                         onCopyDiagnostics = { report ->
                             val clipboard = getSystemService(android.content.ClipboardManager::class.java)
                             clipboard?.setPrimaryClip(
-                                android.content.ClipData.newPlainText("diagnóstico", report.joinToString("\n"))
+                                android.content.ClipData.newPlainText("diagnostics", report.joinToString("\n"))
                             )
                             Toast.makeText(this@MainActivity, R.string.diagnostic_copy, Toast.LENGTH_SHORT).show()
                         },
