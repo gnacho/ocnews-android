@@ -1,14 +1,39 @@
 # ocnews-android
 
-![version](https://img.shields.io/badge/version-0.2.6-blue)
+<p align="center">
+  <a href="README.md">English</a> |
+  <a href="README.es.md">Español</a>
+</p>
+
+![release](https://img.shields.io/github/v/release/gnacho/ocnews-android)
 
 Native Android client for [ocnews](https://github.com/gnacho/ocnews), the RSS reader for OpenCloud.
 
 Kotlin + Jetpack Compose + MVVM. It talks to the [Nextcloud News REST API v1.3](https://nextcloud.github.io/news/api/api-v1-3/) that ocnews implements, so it works against ocnews and any Nextcloud News server.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-list-en-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/screenshot-list-en-light.png">
+    <img alt="Article list with thumbnails, grouped by day" src="assets/screenshot-list-en-light.png" width="240">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-drawer-en-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/screenshot-drawer-en-light.png">
+    <img alt="Drawer with folders, feeds and unread counts" src="assets/screenshot-drawer-en-light.png" width="240">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-reader-en-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/screenshot-reader-en-light.png">
+    <img alt="Article open in the reader" src="assets/screenshot-reader-en-light.png" width="240">
+  </picture>
+</p>
+
+<p align="center"><sub>Taken on an emulator against a mock server with made-up data. They follow your light or dark theme.</sub></p>
+
 ## Install
 
-Android 8 or later.
+Android 10 or later.
 
 - **F-Droid client** (F-Droid, Droid-ify, Neo Store...): add the repository of
   the cloudless.club apps, `https://fdroid.cloudless.club/repo`, with the
@@ -32,6 +57,7 @@ other without reinstalling.
 - Add feed (with discover fallback), OPML import.
 - Settings: theme (system/light/dark) and sync interval.
 - Background periodic sync via WorkManager.
+- English and Spanish.
 
 ## Build
 
