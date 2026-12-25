@@ -1188,6 +1188,9 @@ private fun Reader(
                     hideRelated = hideRelated,
                     serverUrl = serverUrl,
                     zoomKey = "reader-zoom",
+                    // Per page, not from the top bar: reading everything at
+                    // once pages across feeds.
+                    faviconUrl = feeds.firstOrNull { it.id == pageItem.feedId }?.faviconLink,
                 )
             }
         }
@@ -1315,11 +1318,12 @@ private fun ReaderPage(
     hideRelated: Boolean,
     serverUrl: String,
     zoomKey: String,
+    faviconUrl: String? = null,
 ) {
     val context = LocalContext.current
     val fontScale = LocalDensity.current.fontScale
     val meta = relativeTime(item.pubDate).format(context)
-    val html = remember(item.id, body, isDark, fontScale, hideRelated, meta) {
+    val html = remember(item.id, body, isDark, fontScale, hideRelated, meta, faviconUrl) {
         body?.let {
             readerHtml(
                 title = item.title,
@@ -1330,6 +1334,7 @@ private fun ReaderPage(
                 isDark = isDark,
                 fontPx = READER_BASE_FONT_PX * fontScale,
                 hideRelated = hideRelated,
+                faviconUrl = faviconUrl,
             )
         }
     }

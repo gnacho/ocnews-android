@@ -14,6 +14,7 @@ class ReaderHtmlTest {
         body: String = "<p>Body text</p>",
         isDark: Boolean = false,
         hideRelated: Boolean = false,
+        faviconUrl: String? = null,
     ) = readerHtml(
         title = title,
         author = author,
@@ -23,7 +24,54 @@ class ReaderHtmlTest {
         isDark = isDark,
         fontPx = 18f,
         hideRelated = hideRelated,
+        faviconUrl = faviconUrl,
     )
+
+    @Test
+    fun `the byline carries the feed favicon`() {
+        val out = html(faviconUrl = "https://example.org/favicon.ico")
+
+        assertTrue(out.contains("""<img class="favicon" src="https://example.org/favicon.ico" alt="">"""))
+        // It belongs to the byline, before the name, as on the list rows.
+        assertTrue(out.contains("""<div class="meta"><img class="favicon""""))
+    }
+
+    @Test
+    fun `a feed without a favicon gets no image`() {
+        // The WebView has no JavaScript, so a broken image could not be hidden
+        // after the fact: it must not be written at all.
+        assertFalse(html(faviconUrl = null).contains("favicon\" src"))
+        assertFalse(html(faviconUrl = "").contains("favicon\" src"))
+        assertFalse(html(faviconUrl = "   ").contains("favicon\" src"))
+    }
+
+    @Test
+    fun `the favicon url is escaped`() {
+        val out = html(faviconUrl = """https://example.org/i.png?a=1&b="x"""")
+
+        assertTrue(out.contains("a=1&amp;b=&quot;x&quot;"))
+        assertFalse(out.contains("""src="https://example.org/i.png?a=1&b="x""""))
+    }
+
+    @Test
+    fun `an article with no author does not leave a dangling separator`() {
+        val out = html(author = "")
+
+        assertTrue(out.contains("""<div class="meta">3 h ago</div>"""))
+        assertFalse(out.contains(""""meta"> · """))
+    }
+
+    @Test
+    fun `an article with no author still shows the favicon`() {
+        val out = html(author = "", faviconUrl = "https://example.org/favicon.ico")
+
+        assertTrue(out.contains("""alt="">3 h ago</div>"""))
+    }
+
+    @Test
+    fun `the author and the time are separated when both are there`() {
+        assertTrue(html(author = "Ada").contains("""<div class="meta">Ada · 3 h ago</div>"""))
+    }
 
     @Test
     fun `the article text starts at the reader base size`() {
