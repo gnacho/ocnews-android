@@ -4,6 +4,12 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Status bar and navigation bar icons were white on the light theme and barely visible. They now follow the app theme, including the in-app light/dark setting.
+
 ## [0.2.29] - 2026-12-22
 
 ### Added

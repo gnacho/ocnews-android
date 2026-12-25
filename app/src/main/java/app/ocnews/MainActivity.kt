@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.core.view.WindowCompat
 import com.nextcloud.android.sso.ImportSsoAccount
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -88,6 +89,14 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
                 ThemeMode.LIGHT -> false
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            }
+            // Edge-to-edge (targetSdk 35+): the app background sits under the
+            // system bars, so their icons must follow the effective theme.
+            LaunchedEffect(darkTheme) {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
             }
             val fontScale = when (settings.textSize) {
                 TextSize.SMALL -> 0.88f
