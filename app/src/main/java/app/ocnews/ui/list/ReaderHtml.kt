@@ -81,6 +81,7 @@ fun readerHtml(
     isDark: Boolean,
     fontPx: Float,
     hideRelated: Boolean,
+    faviconUrl: String? = null,
 ): String {
     val source = if (hideRelated) stripCardLinkRuns(body) else body
     val hero = heroUrl?.trim().orEmpty()
@@ -88,6 +89,17 @@ fun readerHtml(
     val text = if (isDark) DARK_TEXT else LIGHT_TEXT
     val muted = if (isDark) DARK_MUTED else LIGHT_MUTED
     val link = if (isDark) DARK_LINK else LIGHT_LINK
+    // Plenty of feeds never set an author, so the byline is assembled from the
+    // parts that are actually there: joining blindly left a separator with
+    // nothing in front of it. The favicon is only emitted when the feed has
+    // one, because the WebView runs without JavaScript and cannot hide an
+    // image that fails to load.
+    val icon = faviconUrl?.trim().orEmpty()
+    val badge = if (icon.isEmpty()) "" else """<img class="favicon" src="${icon.escapeHtml()}" alt="">"""
+    val byline = badge + listOf(author, meta)
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString(" · ") { it.escapeHtml() }
     return """
         <!doctype html>
         <html>
@@ -108,6 +120,17 @@ fun readerHtml(
           }
           h1 { font-size: 1.08em; line-height: 1.25; margin: 4px 0 6px 0; }
           .meta { color: $muted; font-size: 0.8em; margin-bottom: 14px; }
+          /* The favicon sits on the byline, as it does on the list rows. The
+             box is sized here rather than with width/height attributes, so the
+             placeholder rule below does not paint a grey square behind it. */
+          .meta .favicon {
+            width: 1.15em;
+            height: 1.15em;
+            border-radius: 2px;
+            vertical-align: -0.2em;
+            margin-right: 0.4em;
+            background: none;
+          }
           .hero { width: 100%; height: 200px; object-fit: cover; border-radius: 8px; margin-bottom: 14px; }
           img { max-width: 100%; height: auto; border-radius: 8px; }
           /* Reserve the space before the picture arrives, so the page does not
@@ -125,7 +148,7 @@ fun readerHtml(
         </head>
         <body>
           <h1>${title.escapeHtml()}</h1>
-          <div class="meta">${author.escapeHtml()} · ${meta.escapeHtml()}</div>
+          <div class="meta">$byline</div>
           ${if (shouldShowHero(heroUrl, source)) """<img class="hero" src="${hero.escapeHtml()}">""" else ""}
           $source
         </body>
