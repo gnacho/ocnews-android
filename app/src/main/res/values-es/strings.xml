@@ -11,6 +11,7 @@
     <!-- Navigation / list -->
     <string name="all_articles">Todos los artículos</string>
     <string name="unread_articles">Artículos no leídos</string>
+    <string name="read_articles">Artículos leídos</string>
     <string name="show_articles">Mostrar</string>
     <string name="read_state_unread">No leídos</string>
     <string name="read_state_read">Leídos</string>
