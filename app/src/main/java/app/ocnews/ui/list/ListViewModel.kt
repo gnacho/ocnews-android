@@ -98,6 +98,10 @@ fun filterItems(
     }
 }
 
+// One tap on the title: all goes to unread, anything filtered goes back to all.
+internal fun toggledFromTitle(state: ReadState): ReadState =
+    if (state == ReadState.ALL) ReadState.UNREAD else ReadState.ALL
+
 class ListViewModel(
     private val repository: NewsRepository,
     private val settingsStore: SettingsStore,

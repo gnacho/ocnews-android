@@ -46,6 +46,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -366,6 +367,11 @@ fun MainScreen(
                                     ),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
+                            } else if (scope == Scope.All) {
+                                ScopeTitleChip(
+                                    readState = readState,
+                                    onToggle = { onSetReadState(toggledFromTitle(readState)) },
+                                )
                             } else {
                                 // The title says where you are, nothing else. The
                                 // filter moved to its own action so it can be
@@ -658,6 +664,37 @@ private fun FolderOption(label: String, selected: Boolean, onClick: () -> Unit) 
         RadioButton(selected = selected, onClick = onClick)
         Spacer(Modifier.width(8.dp))
         Text(text = label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+internal fun ScopeTitleChip(readState: ReadState, onToggle: () -> Unit) {
+    // Reads as a control: one tap switches between all and unread.
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClick = onToggle)
+            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+    ) {
+        Text(
+            text = stringResource(
+                when (readState) {
+                    ReadState.UNREAD -> R.string.unread_articles
+                    ReadState.READ -> R.string.read_articles
+                    ReadState.ALL -> R.string.all_articles
+                },
+            ),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Icon(
+            imageVector = Icons.Filled.ArrowDropDown,
+            contentDescription = null,
+        )
     }
 }
 

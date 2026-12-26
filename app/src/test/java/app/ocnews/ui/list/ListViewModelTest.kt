@@ -640,4 +640,11 @@ class ListViewModelTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test
+    fun `the title toggles between all and unread`() {
+        assertEquals(ReadState.UNREAD, toggledFromTitle(ReadState.ALL))
+        assertEquals(ReadState.ALL, toggledFromTitle(ReadState.UNREAD))
+        assertEquals(ReadState.ALL, toggledFromTitle(ReadState.READ))
+    }
 }
