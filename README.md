@@ -9,7 +9,7 @@
 
 Native Android client for [ocnews](https://github.com/gnacho/ocnews), the RSS reader for OpenCloud.
 
-Kotlin + Jetpack Compose + MVVM. It talks to the [Nextcloud News REST API v1.3](https://nextcloud.github.io/news/api/api-v1-3/) that ocnews implements, so it works against ocnews and any Nextcloud News server.
+Kotlin + Jetpack Compose + MVVM. It talks to the [Nextcloud News REST API v1.3](https://nextcloud.github.io/news/development/api/api-v1-3/) that ocnews implements, so it works against ocnews and any Nextcloud News server.
 
 <p align="center">
   <picture>
