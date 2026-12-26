@@ -681,9 +681,9 @@ internal fun ScopeTitleChip(readState: ReadState, onToggle: () -> Unit) {
         Text(
             text = stringResource(
                 when (readState) {
-                    ReadState.UNREAD -> R.string.unread_articles
-                    ReadState.READ -> R.string.read_articles
-                    ReadState.ALL -> R.string.all_articles
+                    ReadState.UNREAD -> R.string.read_state_unread
+                    ReadState.READ -> R.string.read_state_read
+                    ReadState.ALL -> R.string.read_state_all
                 },
             ),
             style = MaterialTheme.typography.titleMedium,

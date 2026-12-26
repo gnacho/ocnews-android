@@ -10,8 +10,6 @@
 
     <!-- Navigation / list -->
     <string name="all_articles">All articles</string>
-    <string name="unread_articles">Unread articles</string>
-    <string name="read_articles">Read articles</string>
     <string name="show_articles">Show articles</string>
     <string name="read_state_unread">Unread</string>
     <string name="read_state_read">Read</string>
