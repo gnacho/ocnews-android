@@ -4,7 +4,7 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.32] - 2026-12-26
 
 ### Fixed
 
@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Status bar and navigation bar icons were white on the light theme and barely visible. They now follow the app theme, including the in-app light/dark setting.
 - The login error for a server name that only resolves to private addresses was shown in Spanish whatever the app language. The advice is now translated, and the technical detail and the connection report no longer mix in Spanish words.
+
+## [0.2.30] - 2026-12-25
+
+### Added
+
+- The byline in the reader shows the favicon of the feed next to the name.
+
+### Fixed
+
+- The byline no longer ends in a hanging separator.
 
 ## [0.2.29] - 2026-12-22
 
