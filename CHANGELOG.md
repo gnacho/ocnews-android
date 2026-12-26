@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- The "All articles" title in the top bar is tappable again and switches between all and unread articles with one tap. Since the filter moved to its own icon it took two.
+- The title in the top bar is tappable again in the all articles view and switches between "All" and "Unread" with one tap. Since the filter moved to its own icon it took two.
 
 ## [0.2.31] - 2026-12-25
 
