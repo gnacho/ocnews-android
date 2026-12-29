@@ -40,6 +40,14 @@ enum class TextSize { SMALL, DEFAULT, LARGE }
 // When the offline image download is allowed to run.
 enum class ImageCacheMode { NEVER, WIFI_ONLY, WIFI_AND_MOBILE, ASK }
 
+// How an article is opened from the list: the in-app detailed reader, browser
+// tabs inside Chrome, or the default external browser.
+enum class OpenWith { DETAILED, CHROME_TABS, EXTERNAL_BROWSER }
+
+// Per-feed notifications. The API has no per-feed flag, so it lives locally
+// like fullTextFeedIds: NONE by default, ALL only for this feed.
+enum class FeedNotifications { NONE, THIS_FEED }
+
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val syncIntervalMinutes: Int = 15,
@@ -63,7 +71,15 @@ data class AppSettings(
     // Feeds whose articles are fetched with the server-side full text on open.
     // The API has no per-feed flag, so this lives locally.
     val fullTextFeedIds: Set<Long> = emptySet(),
-)
+    // How an article opens from the list. Detailed reader by default.
+    val openWith: OpenWith = OpenWith.DETAILED,
+    // Feeds that fire notifications for their new articles.
+    val notifyFeedIds: Set<Long> = emptySet(),
+    // Per-feed override of how an article opens; absent means the global setting.
+    val openWithByFeed: Map<Long, OpenWith> = emptyMap(),
+) {
+    fun openWithFor(feedId: Long): OpenWith = openWithByFeed[feedId] ?: openWith
+}
 
 interface SettingsStore {
     val settings: Flow<AppSettings>
@@ -83,6 +99,9 @@ interface SettingsStore {
     suspend fun setMaxCacheSizeMb(mb: Int)
     suspend fun setHideRelatedSections(value: Boolean)
     suspend fun setFullTextFeed(feedId: Long, enabled: Boolean)
+    suspend fun setOpenWith(value: OpenWith)
+    suspend fun setNotifyFeed(feedId: Long, enabled: Boolean)
+    suspend fun setOpenWithFeed(feedId: Long, mode: OpenWith?)
 }
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -120,6 +139,9 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
     private val kMaxCacheSize = intPreferencesKey("max_cache_size_mb")
     private val kHideRelated = booleanPreferencesKey("hide_related_sections")
     private val kFullTextFeeds = stringSetPreferencesKey("full_text_feeds")
+    private val kOpenWith = stringPreferencesKey("open_with")
+    private val kNotifyFeeds = stringSetPreferencesKey("notify_feeds")
+    private val kOpenWithByFeed = stringSetPreferencesKey("open_with_by_feed")
 
     override val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
         AppSettings(
@@ -139,6 +161,17 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
             maxCacheSizeMb = p[kMaxCacheSize] ?: 500,
             hideRelatedSections = p[kHideRelated] ?: true,
             fullTextFeedIds = p[kFullTextFeeds].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
+            openWith = decode(p[kOpenWith], OpenWith.DETAILED),
+            notifyFeedIds = p[kNotifyFeeds].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
+            openWithByFeed = p[kOpenWithByFeed].orEmpty()
+                .mapNotNull { entry ->
+                    val parts = entry.split(':')
+                    val id = parts.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
+                    val mode = parts.getOrNull(1)?.let { runCatching { enumValueOf<OpenWith>(it) }.getOrNull() }
+                        ?: return@mapNotNull null
+                    id to mode
+                }
+                .toMap(),
         )
     }
 
@@ -206,6 +239,26 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
         context.dataStore.edit { prefs ->
             val current = prefs[kFullTextFeeds].orEmpty()
             prefs[kFullTextFeeds] = if (enabled) current + feedId.toString() else current - feedId.toString()
+        }
+    }
+
+    override suspend fun setOpenWith(value: OpenWith) {
+        context.dataStore.edit { it[kOpenWith] = value.name }
+    }
+
+    override suspend fun setNotifyFeed(feedId: Long, enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[kNotifyFeeds].orEmpty()
+            prefs[kNotifyFeeds] = if (enabled) current + feedId.toString() else current - feedId.toString()
+        }
+    }
+
+    override suspend fun setOpenWithFeed(feedId: Long, mode: OpenWith?) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[kOpenWithByFeed].orEmpty()
+                .filterNot { it.startsWith("$feedId:") }
+                .toSet()
+            prefs[kOpenWithByFeed] = if (mode == null) current else current + "$feedId:${mode.name}"
         }
     }
 }

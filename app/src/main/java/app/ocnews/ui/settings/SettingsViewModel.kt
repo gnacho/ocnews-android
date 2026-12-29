@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.ocnews.data.settings.AppSettings
 import app.ocnews.data.settings.FeedListStyle
+import app.ocnews.data.settings.OpenWith
 import app.ocnews.data.settings.ReadState
 import app.ocnews.data.settings.SearchScope
 import app.ocnews.data.settings.ImageCacheMode
@@ -80,6 +81,10 @@ class SettingsViewModel(private val settingsStore: SettingsStore) : ViewModel() 
 
     fun setTextSize(size: TextSize) {
         viewModelScope.launch { settingsStore.setTextSize(size) }
+    }
+
+    fun setOpenWith(value: OpenWith) {
+        viewModelScope.launch { settingsStore.setOpenWith(value) }
     }
 
     companion object {

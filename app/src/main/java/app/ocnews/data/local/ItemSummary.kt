@@ -14,6 +14,7 @@ data class ItemSummary(
     val rtl: Boolean,
     val mediaThumbnail: String?,
     val thumbnailUrl: String?,
+    val savedLocally: Boolean = false,
 ) {
     // Hero/thumbnail: the feed-provided media thumbnail wins, then the first
     // image extracted from the body at sync time.
@@ -32,6 +33,7 @@ fun ItemEntity.toSummary(): ItemSummary = ItemSummary(
     rtl = rtl,
     mediaThumbnail = mediaThumbnail,
     thumbnailUrl = thumbnailUrl,
+    savedLocally = savedLocally,
 )
 
 // Row used to keep the offline full text when a sync replaces the item.

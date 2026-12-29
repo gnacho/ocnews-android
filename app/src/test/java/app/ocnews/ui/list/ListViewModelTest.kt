@@ -1,5 +1,6 @@
 package app.ocnews.ui.list
 
+import app.ocnews.data.local.toSummary
 import app.ocnews.data.repo.NetworkStatus
 import app.ocnews.data.repo.NewsRepository
 import app.ocnews.data.settings.ReadState
@@ -137,14 +138,16 @@ class ListViewModelTest {
     }
 
     @Test
-    fun `filterItems read applies inside a feed`() {
+    fun `a feed shows only its unread articles`() {
+        // A feed scope lists unread articles only, like News. The global
+        // readState must not bring read ones back into a feed.
         val items = listOf(
             summary(1, unread = false, feedId = 10),
             summary(2, unread = true, feedId = 10),
             summary(3, unread = false, feedId = 20),
         )
         val result = filterItems(items, emptyList(), Scope.Feed(10), readState = ReadState.READ)
-        assertEquals(listOf(1L), result.map { it.id })
+        assertEquals(listOf(2L), result.map { it.id })
     }
 
     @Test
@@ -646,5 +649,88 @@ class ListViewModelTest {
         assertEquals(ReadState.UNREAD, toggledFromTitle(ReadState.ALL))
         assertEquals(ReadState.ALL, toggledFromTitle(ReadState.UNREAD))
         assertEquals(ReadState.ALL, toggledFromTitle(ReadState.READ))
+    }
+
+    // --- drawer scopes (artículos sin leer / locales, feeds solo no leídos) ---
+
+    @Test
+    fun `filterItems unread scope keeps only unread`() {
+        val items = listOf(summary(1, unread = true), summary(2, unread = false))
+        val result = filterItems(items, emptyList(), Scope.Unread, readState = ReadState.ALL)
+        assertEquals(listOf(1L), result.map { it.id })
+    }
+
+    @Test
+    fun `filterItems unread scope ignores the readState filter`() {
+        val items = listOf(summary(1, unread = true), summary(2, unread = false))
+        val result = filterItems(items, emptyList(), Scope.Unread, readState = ReadState.READ)
+        assertEquals(listOf(1L), result.map { it.id })
+    }
+
+    @Test
+    fun `filterItems local scope keeps only saved items`() {
+        val items = listOf(
+            summary(1, unread = true),
+            summary(2, unread = false).copy(savedLocally = true),
+        )
+        val result = filterItems(items, emptyList(), Scope.Local, readState = ReadState.ALL)
+        assertEquals(listOf(2L), result.map { it.id })
+    }
+
+    @Test
+    fun `filterItems feed scope shows only unread articles`() {
+        val items = listOf(
+            summary(1, unread = true, feedId = 10),
+            summary(2, unread = false, feedId = 10),
+            summary(3, unread = true, feedId = 20),
+        )
+        val result = filterItems(items, emptyList(), Scope.Feed(10), readState = ReadState.ALL)
+        assertEquals(listOf(1L), result.map { it.id })
+    }
+
+    @Test
+    fun `toggleSavedLocally flips the local-save flag`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (vm, itemDao) = viewModel()
+            vm.toggleSavedLocally(4L, saved = false)
+            advanceUntilIdle()
+            assertEquals(listOf(4L to true), itemDao.setSavedLocallyCalls)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `deleteFeed drops the per-feed settings`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val settings = FakeSettingsStore()
+            settings.setNotifyFeed(5L, true)
+            settings.setOpenWithFeed(5L, app.ocnews.data.settings.OpenWith.EXTERNAL_BROWSER)
+            val (vm, _) = viewModel(settingsStore = settings)
+            vm.deleteFeed(5L)
+            advanceUntilIdle()
+            assertFalse(settings.current.notifyFeedIds.contains(5L))
+            assertFalse(settings.current.openWithByFeed.containsKey(5L))
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `openWithFor falls back to the global setting`() {
+        val s = app.ocnews.data.settings.AppSettings(
+            openWith = app.ocnews.data.settings.OpenWith.CHROME_TABS,
+            openWithByFeed = mapOf(7L to app.ocnews.data.settings.OpenWith.EXTERNAL_BROWSER),
+        )
+        assertEquals(app.ocnews.data.settings.OpenWith.CHROME_TABS, s.openWithFor(1L))
+        assertEquals(app.ocnews.data.settings.OpenWith.EXTERNAL_BROWSER, s.openWithFor(7L))
+    }
+
+    @Test
+    fun `summary carries the local-save flag`() {
+        val entity = item(9, unread = false).copy(savedLocally = true)
+        assertTrue(entity.toSummary().savedLocally)
     }
 }

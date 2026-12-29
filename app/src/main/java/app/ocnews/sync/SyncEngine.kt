@@ -62,13 +62,18 @@ class SyncEngine(
         itemDao.upsertAll(withOfflineText(updated.items.map { it.toEntity() }))
     }
 
-    // The insert replaces the whole row, so carry the downloaded offline text over.
+    // The insert replaces the whole row, so carry the downloaded offline text
+    // and the local-save flag over from the row already stored.
     private suspend fun withOfflineText(items: List<app.ocnews.data.local.ItemEntity>) =
         if (items.isEmpty()) {
             items
         } else {
             val existing = itemDao.getFullBodies(items.map { it.id }).associate { it.id to it.fullBody }
-            items.map { item -> existing[item.id]?.let { item.copy(fullBody = it) } ?: item }
+            val saved = itemDao.getSavedLocallyIds(items.map { it.id }).toSet()
+            items.map { item ->
+                val withBody = existing[item.id]?.let { item.copy(fullBody = it) } ?: item
+                if (item.id in saved) withBody.copy(savedLocally = true) else withBody
+            }
         }
 
     private suspend fun refreshFoldersAndFeeds() {

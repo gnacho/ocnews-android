@@ -74,6 +74,30 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `incrementalSync keeps the local-save flag`() = runTest {
+        val itemDao = FakeItemDao().apply {
+            items.add(
+                item(8, unread = false).copy(
+                    lastModified = 5,
+                    title = "old title",
+                    savedLocally = true,
+                )
+            )
+        }
+        val api = FakeNewsApi(
+            itemsUpdatedResponse = ItemsResponse(
+                listOf(
+                    ItemDto(id = 8, title = "new title", feedId = 1, unread = false, lastModified = 6)
+                )
+            )
+        )
+
+        SyncEngine(api, FakeFolderDao(), FakeFeedDao(), itemDao).incrementalSync()
+
+        assertEquals(true, itemDao.items.first { it.id == 8L }.savedLocally)
+    }
+
+    @Test
     fun `pushPendingState sends nothing when no pending`() = runTest {
         val api = FakeNewsApi()
         SyncEngine(api, FakeFolderDao(), FakeFeedDao(), FakeItemDao()).pushPendingState()

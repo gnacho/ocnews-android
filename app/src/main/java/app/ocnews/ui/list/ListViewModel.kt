@@ -12,6 +12,7 @@ import app.ocnews.data.repo.ImagePrefetcher
 import app.ocnews.data.repo.NetworkStatus
 import app.ocnews.data.repo.NewsRepository
 import app.ocnews.data.settings.ImageCacheMode
+import app.ocnews.data.settings.OpenWith
 import app.ocnews.data.settings.ReadState
 import app.ocnews.data.settings.SearchScope
 import app.ocnews.data.settings.SettingsStore
@@ -45,6 +46,10 @@ data class DownloadFinished(
 
 sealed interface Scope {
     data object All : Scope
+    // Unread items of the whole account (the "Artículos sin leer" drawer entry).
+    data object Unread : Scope
+    // Items saved locally in the app, kept apart from the server purge.
+    data object Local : Scope
     data object Starred : Scope
     data class Feed(val id: Long) : Scope
     data class Folder(val id: Long) : Scope
@@ -64,9 +69,18 @@ fun filterItems(
     keepReadIds: Set<Long> = emptySet(),
 ): List<ItemSummary> {
     val scoped = when (scope) {
+        // All: everything. Unread: just the unread ones, always - the drawer
+        // entry says so and the filter below does not narrow it further.
         Scope.All -> items
+        Scope.Unread -> items.filter { it.unread }
+        // Local: the items saved in the app. Kept apart from the server's
+        // read-and-unstarred purge, so the readState filter does not touch it.
+        Scope.Local -> items.filter { it.savedLocally }
         Scope.Starred -> items.filter { it.starred }
-        is Scope.Feed -> items.filter { it.feedId == scope.id }
+        // A feed shows only its unread articles, like News on the web. The
+        // readState switch still applies under the hood, so "Read" stays
+        // reachable if somebody asks for it explicitly.
+        is Scope.Feed -> items.filter { it.feedId == scope.id && it.unread }
         is Scope.Folder -> {
             val feedIds = feeds.filter { it.folderId == scope.id }.map { it.id }.toSet()
             items.filter { it.feedId in feedIds }
@@ -77,10 +91,14 @@ fun filterItems(
     // reader closes or when the unread filter is switched on. The same applies
     // in reverse under READ: an article that just left the unread list has to
     // stay put while the reader is still on top of it.
-    val unreadFiltered = when (readState) {
-        ReadState.UNREAD -> scoped.filter { it.unread || it.id in keepReadIds }
-        ReadState.READ -> scoped.filter { !it.unread || it.id in keepReadIds }
-        ReadState.ALL -> scoped
+    val unreadFiltered = when {
+        // Unread, Local and Feed are explicit scopes: their label says what
+        // they hold, so the global readState must not empty them. A feed is
+        // always unread-only, like News.
+        scope == Scope.Unread || scope == Scope.Local || scope is Scope.Feed -> scoped
+        readState == ReadState.UNREAD -> scoped.filter { it.unread || it.id in keepReadIds }
+        readState == ReadState.READ -> scoped.filter { !it.unread || it.id in keepReadIds }
+        else -> scoped
     }
     val q = query.trim()
     val searched = if (q.isEmpty()) unreadFiltered else unreadFiltered.filter {
@@ -154,6 +172,12 @@ class ListViewModel(
     val fullTextFeedIds: StateFlow<Set<Long>> = settingsStore.settings
         .map { it.fullTextFeedIds }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    val notifyFeedIds: StateFlow<Set<Long>> = settingsStore.settings
+        .map { it.notifyFeedIds }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    val openWith: StateFlow<OpenWith> = settingsStore.settings
+        .map { it.openWith }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, OpenWith.DETAILED)
     val itemDetails: StateFlow<Map<Long, ItemEntity>> = _itemDetails
     val syncing: StateFlow<Boolean> = _syncing
     val download: StateFlow<DownloadProgress?> = _download
@@ -171,6 +195,9 @@ class ListViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     val starredCount: StateFlow<Int> = repository.observeStarredCount()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    val localCount: StateFlow<Int> = repository.observeSavedLocallyCount()
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     // Ids whose body matches the query, resolved in SQL with a small debounce so
@@ -309,6 +336,14 @@ class ListViewModel(
         }
     }
 
+    // Saves or drops the local copy. Does not touch the server state.
+    fun toggleSavedLocally(id: Long, saved: Boolean) {
+        viewModelScope.launch { runCatching { repository.setSavedLocally(id, !saved) } }
+        _itemDetails.update { map ->
+            map[id]?.let { map + (id to it.copy(savedLocally = !saved)) } ?: map
+        }
+    }
+
     // Downloads the server-side full text of every unread article, so it can be
     // read offline. Runs one request at a time to keep the server happy.
     fun downloadUnreadArticles() {
@@ -381,11 +416,51 @@ class ListViewModel(
     }
 
     // Applies the per-feed settings dialog: folder on the server, full text locally.
-    fun saveFeedSettings(feedId: Long, folderId: Long?, fullText: Boolean) {
+    fun saveFeedSettings(
+        feedId: Long,
+        folderId: Long?,
+        fullText: Boolean,
+        notify: Boolean = false,
+    ) {
         viewModelScope.launch {
             runCatching { repository.moveFeed(feedId, folderId) }
             runCatching { settingsStore.setFullTextFeed(feedId, fullText) }
+            runCatching { settingsStore.setNotifyFeed(feedId, notify) }
         }
+    }
+
+    fun renameFeed(feedId: Long, title: String) {
+        viewModelScope.launch { runCatching { repository.renameFeed(feedId, title) } }
+    }
+
+    fun deleteFeed(feedId: Long) {
+        viewModelScope.launch {
+            runCatching { repository.deleteFeed(feedId) }
+            // Drop the local per-feed settings so they do not haunt a re-added feed.
+            runCatching { settingsStore.setNotifyFeed(feedId, false) }
+            runCatching { settingsStore.setFullTextFeed(feedId, false) }
+            runCatching { settingsStore.setOpenWithFeed(feedId, null) }
+        }
+    }
+
+    fun moveFeed(feedId: Long, folderId: Long?) {
+        viewModelScope.launch { runCatching { repository.moveFeed(feedId, folderId) } }
+    }
+
+    fun setNotifyFeed(feedId: Long, enabled: Boolean) {
+        viewModelScope.launch { runCatching { settingsStore.setNotifyFeed(feedId, enabled) } }
+    }
+
+    fun setFullTextFeed(feedId: Long, enabled: Boolean) {
+        viewModelScope.launch { runCatching { settingsStore.setFullTextFeed(feedId, enabled) } }
+    }
+
+    fun setOpenWith(mode: OpenWith) {
+        viewModelScope.launch { runCatching { settingsStore.setOpenWith(mode) } }
+    }
+
+    fun setOpenWithFeed(feedId: Long, mode: OpenWith?) {
+        viewModelScope.launch { runCatching { settingsStore.setOpenWithFeed(feedId, mode) } }
     }
 
     fun sync() {

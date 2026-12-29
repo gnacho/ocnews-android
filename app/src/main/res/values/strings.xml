@@ -195,4 +195,22 @@
     <string name="err_enter_url">Enter a URL</string>
     <string name="err_no_feeds">No feeds found at this URL</string>
     <string name="err_generic">Error</string>
+    <string name="local_articles">Local articles</string>
+    <string name="rename_feed">Rename feed</string>
+    <string name="delete_feed">Delete feed</string>
+    <string name="move_feed">Move feed</string>
+    <string name="feed_notifications">Notifications</string>
+    <string name="notifications_none">None</string>
+    <string name="notifications_this_feed">This feed only</string>
+    <string name="open_with">Open with</string>
+    <string name="open_with_detailed">Detailed view</string>
+    <string name="open_with_chrome_tabs">Tabs inside Chrome</string>
+    <string name="open_with_external_browser">External browser</string>
+    <string name="feed_actions">Feed actions</string>
+    <string name="delete_feed_confirm_title">Delete feed</string>
+    <string name="delete_feed_confirm_message">Delete "%1$s"? Its articles will be removed too.</string>
+    <string name="delete">Delete</string>
+    <string name="feed_name">Feed name</string>
+    <string name="saved_locally">Saved in the app</string>
+    <string name="unread_articles">Unread articles</string>
 </resources>

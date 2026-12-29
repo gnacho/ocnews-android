@@ -13,16 +13,16 @@ interface ItemDao {
 
     // Lightweight list queries: no body column, so a toggle does not reload
     // megabytes of article HTML. The reader loads the full row on demand.
-    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl FROM item ORDER BY pubDate DESC")
+    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl, savedLocally FROM item ORDER BY pubDate DESC")
     fun getAllSummaries(): Flow<List<ItemSummary>>
 
-    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl FROM item WHERE unread = 1 ORDER BY pubDate DESC")
+    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl, savedLocally FROM item WHERE unread = 1 ORDER BY pubDate DESC")
     fun getUnreadSummaries(): Flow<List<ItemSummary>>
 
-    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl FROM item WHERE starred = 1 ORDER BY pubDate DESC")
+    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl, savedLocally FROM item WHERE starred = 1 ORDER BY pubDate DESC")
     fun getStarredSummaries(): Flow<List<ItemSummary>>
 
-    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl FROM item WHERE feedId = :feedId ORDER BY pubDate DESC")
+    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl, savedLocally FROM item WHERE feedId = :feedId ORDER BY pubDate DESC")
     fun getByFeedSummaries(feedId: Long): Flow<List<ItemSummary>>
 
     @Query("SELECT * FROM item WHERE id = :id")
@@ -85,6 +85,19 @@ interface ItemDao {
 
     @Query("UPDATE item SET starredPending = 0 WHERE id IN (:ids)")
     suspend fun clearStarredPending(ids: List<Long>)
+
+    @Query("UPDATE item SET savedLocally = :saved WHERE id = :id")
+    suspend fun setSavedLocally(id: Long, saved: Boolean)
+
+    @Query("SELECT id FROM item WHERE savedLocally = 1 AND id IN (:ids)")
+    suspend fun getSavedLocallyIds(ids: List<Long>): List<Long>
+
+    // Saved-in-the-app scope: local copies that survive the server purge.
+    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl, savedLocally FROM item WHERE savedLocally = 1 ORDER BY pubDate DESC")
+    fun getSavedLocallySummaries(): Flow<List<ItemSummary>>
+
+    @Query("SELECT COUNT(*) FROM item WHERE savedLocally = 1")
+    fun observeSavedLocallyCount(): Flow<Int>
 
     @Query("UPDATE item SET fullBody = NULL")
     suspend fun clearFullBodies()

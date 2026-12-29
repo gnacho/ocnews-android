@@ -27,6 +27,7 @@ import app.ocnews.data.session.SessionStore
 import app.ocnews.data.settings.ReadState
 import app.ocnews.data.settings.AppSettings
 import app.ocnews.data.settings.FeedListStyle
+import app.ocnews.data.settings.OpenWith
 import app.ocnews.data.settings.ImageCacheMode
 import app.ocnews.data.settings.SearchScope
 import app.ocnews.data.settings.SettingsStore
@@ -126,6 +127,7 @@ class FakeSessionStore : SessionStore {
 class FakeSettingsStore : SettingsStore {
     private val state = MutableStateFlow(AppSettings())
     override val settings: Flow<AppSettings> = state
+    val current: AppSettings get() = state.value
     override suspend fun setTheme(mode: ThemeMode) { state.value = state.value.copy(theme = mode) }
     override suspend fun setSyncInterval(minutes: Int) {
         state.value = state.value.copy(syncIntervalMinutes = minutes)
@@ -159,6 +161,21 @@ class FakeSettingsStore : SettingsStore {
             fullTextFeedIds = if (enabled) current + feedId else current - feedId,
         )
     }
+    override suspend fun setOpenWith(value: OpenWith) {
+        state.value = state.value.copy(openWith = value)
+    }
+    override suspend fun setNotifyFeed(feedId: Long, enabled: Boolean) {
+        val current = state.value.notifyFeedIds
+        state.value = state.value.copy(
+            notifyFeedIds = if (enabled) current + feedId else current - feedId,
+        )
+    }
+    override suspend fun setOpenWithFeed(feedId: Long, mode: OpenWith?) {
+        val current = state.value.openWithByFeed
+        state.value = state.value.copy(
+            openWithByFeed = if (mode == null) current - feedId else current + (feedId to mode),
+        )
+    }
 }
 
 class FakeItemDao : ItemDao {
@@ -170,6 +187,7 @@ class FakeItemDao : ItemDao {
     val clearStarred = mutableListOf<List<Long>>()
     val setUnreadCalls = mutableListOf<Pair<Long, Boolean>>()
     val setStarredCalls = mutableListOf<Pair<Long, Boolean>>()
+    val setSavedLocallyCalls = mutableListOf<Pair<Long, Boolean>>()
 
     // Mirrors the DAO's REPLACE strategy.
     override suspend fun upsertAll(items: List<ItemEntity>) {
@@ -194,6 +212,15 @@ class FakeItemDao : ItemDao {
     override suspend fun clearFullBodies() {
         for (i in items.indices) items[i] = items[i].copy(fullBody = null)
     }
+    override suspend fun setSavedLocally(id: Long, saved: Boolean) {
+        setSavedLocallyCalls += id to saved
+        val idx = items.indexOfFirst { it.id == id }
+        if (idx >= 0) items[idx] = items[idx].copy(savedLocally = saved)
+    }
+    override suspend fun getSavedLocallyIds(ids: List<Long>): List<Long> =
+        items.filter { it.savedLocally && it.id in ids }.map { it.id }
+    override fun getSavedLocallySummaries(): Flow<List<ItemSummary>> = emptyFlow()
+    override fun observeSavedLocallyCount(): Flow<Int> = emptyFlow()
     override suspend fun getFullBodies(ids: List<Long>): List<app.ocnews.data.local.ItemFullBody> =
         items.filter { it.id in ids && it.fullBody != null }
             .map { app.ocnews.data.local.ItemFullBody(it.id, it.fullBody!!) }
