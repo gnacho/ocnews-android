@@ -73,9 +73,10 @@ fun filterItems(
         // entry says so and the filter below does not narrow it further.
         Scope.All -> items
         Scope.Unread -> items.filter { it.unread }
-        // Local: the items saved in the app. Kept apart from the server's
-        // read-and-unstarred purge, so the readState filter does not touch it.
-        Scope.Local -> items.filter { it.savedLocally }
+        // Local: what the device holds right now, i.e. every row Room has.
+        // Same idea as News Android's "All local articles": not a saved flag,
+        // the local database itself, under the 5000-row rotation.
+        Scope.Local -> items
         Scope.Starred -> items.filter { it.starred }
         // A feed shows only its unread articles, like News on the web. The
         // readState switch still applies under the hood, so "Read" stays
@@ -197,8 +198,6 @@ class ListViewModel(
     val starredCount: StateFlow<Int> = repository.observeStarredCount()
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
-    val localCount: StateFlow<Int> = repository.observeSavedLocallyCount()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     // Ids whose body matches the query, resolved in SQL with a small debounce so
     // typing does not hit the database on every keystroke.
@@ -333,14 +332,6 @@ class ListViewModel(
         viewModelScope.launch { repository.setStarred(id, !starred) }
         _itemDetails.update { map ->
             map[id]?.let { map + (id to it.copy(starred = !starred)) } ?: map
-        }
-    }
-
-    // Saves or drops the local copy. Does not touch the server state.
-    fun toggleSavedLocally(id: Long, saved: Boolean) {
-        viewModelScope.launch { runCatching { repository.setSavedLocally(id, !saved) } }
-        _itemDetails.update { map ->
-            map[id]?.let { map + (id to it.copy(savedLocally = !saved)) } ?: map
         }
     }
 

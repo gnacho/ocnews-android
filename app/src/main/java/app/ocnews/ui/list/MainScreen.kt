@@ -48,7 +48,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -215,7 +214,6 @@ fun MainScreen(
     syncing: Boolean,
     unreadCount: Int,
     starredCount: Int,
-    localCount: Int,
     serverUrl: String,
     settings: AppSettings,
     isDark: Boolean,
@@ -246,7 +244,6 @@ fun MainScreen(
     onMoveFeed: (Long, Long?) -> Unit,
     onSetNotifyFeed: (Long, Boolean) -> Unit,
     onSetFullTextFeed: (Long, Boolean) -> Unit,
-    onToggleSavedLocally: (Long, Boolean) -> Unit,
     onSetOpenWith: (OpenWith) -> Unit,
     onSetOpenWithFeed: (Long, OpenWith?) -> Unit,
     onFetchFull: (Long) -> Unit,
@@ -448,7 +445,6 @@ fun MainScreen(
                     scope = scope,
                     unreadCount = unreadCount,
                     starredCount = starredCount,
-                    localCount = localCount,
                     onFeedActions = { feed ->
                         feedMenuFor = feed
                         coroutineScope.launch { drawerState.close() }
@@ -763,7 +759,6 @@ fun MainScreen(
                     onBack = { readerOpen = false },
                     onToggleRead = onToggleRead,
                     onToggleStarred = onToggleStarred,
-                    onToggleSavedLocally = onToggleSavedLocally,
                     onInteractionBlocked = { readerGesturesBlocked = it },
             )
             }
@@ -1093,7 +1088,6 @@ private fun DrawerContent(
     scope: Scope,
     unreadCount: Int,
     starredCount: Int,
-    localCount: Int,
     onSelectScope: (Scope) -> Unit,
     onFeedActions: (FeedEntity) -> Unit,
     onOpenSettings: () -> Unit,
@@ -1155,10 +1149,12 @@ private fun DrawerContent(
                 selected = scope == Scope.Unread,
                 onClick = { onSelectScope(Scope.Unread) },
             )
+            // Local articles: everything the device holds (Room), like News
+            // Android's "All local articles"; under the 5000-row rotation.
             DrawerRow(
                 icon = Icons.Outlined.Download,
                 label = stringResource(R.string.local_articles),
-                badge = localCount,
+                badge = 0,
                 selected = scope == Scope.Local,
                 onClick = { onSelectScope(Scope.Local) },
             )
@@ -1596,7 +1592,6 @@ private fun Reader(
     onBack: () -> Unit,
     onToggleRead: (Long, Boolean) -> Unit,
     onToggleStarred: (Long, Boolean) -> Unit,
-    onToggleSavedLocally: (Long, Boolean) -> Unit,
     onInteractionBlocked: (Boolean) -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -1704,12 +1699,8 @@ private fun Reader(
             item = current,
             unread = currentDetail?.unread ?: current.unread,
             starred = currentDetail?.starred ?: current.starred,
-            savedLocally = currentDetail?.savedLocally ?: current.savedLocally,
             onToggleRead = { onToggleRead(current.id, currentDetail?.unread ?: current.unread) },
             onToggleStarred = { onToggleStarred(current.id, currentDetail?.starred ?: current.starred) },
-            onToggleSavedLocally = {
-                onToggleSavedLocally(current.id, currentDetail?.savedLocally ?: current.savedLocally)
-            },
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
         )
     }
@@ -1979,10 +1970,8 @@ private fun FloatingActions(
     item: ItemSummary,
     unread: Boolean,
     starred: Boolean,
-    savedLocally: Boolean,
     onToggleRead: () -> Unit,
     onToggleStarred: () -> Unit,
-    onToggleSavedLocally: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1998,15 +1987,6 @@ private fun FloatingActions(
                     imageVector = if (starred) Icons.Filled.Star else Icons.Outlined.StarBorder,
                     contentDescription = stringResource(R.string.star),
                     tint = if (starred) StarGold else LocalContentColor.current,
-                )
-            }
-            // Save in the app: drives the "Local articles" scope, survives the
-            // server purge of read and unstarred articles.
-            IconButton(onClick = onToggleSavedLocally) {
-                Icon(
-                    imageVector = if (savedLocally) Icons.Filled.Download else Icons.Outlined.Download,
-                    contentDescription = stringResource(R.string.saved_locally),
-                    tint = if (savedLocally) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                 )
             }
             IconButton(onClick = onToggleRead) {

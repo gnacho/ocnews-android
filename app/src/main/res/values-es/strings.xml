@@ -211,6 +211,5 @@
     <string name="delete_feed_confirm_message">¿Eliminar «%1$s»? También se borrarán sus artículos.</string>
     <string name="delete">Eliminar</string>
     <string name="feed_name">Nombre de la fuente</string>
-    <string name="saved_locally">Guardado en la app</string>
     <string name="unread_articles">Artículos sin leer</string>
 </resources>

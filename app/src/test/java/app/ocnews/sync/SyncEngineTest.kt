@@ -14,6 +14,8 @@ import app.ocnews.testutil.FakeNewsApi
 import app.ocnews.testutil.item
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SyncEngineTest {
@@ -74,27 +76,36 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `incrementalSync keeps the local-save flag`() = runTest {
+    fun `pruneLocalDatabase drops the oldest read and unstarred rows over the ceiling`() = runTest {
         val itemDao = FakeItemDao().apply {
-            items.add(
-                item(8, unread = false).copy(
-                    lastModified = 5,
-                    title = "old title",
-                    savedLocally = true,
-                )
-            )
+            // Four old rows over the ceiling: two read, one unread, one starred.
+            items.add(item(1, unread = false).copy(pubDate = 10))
+            items.add(item(2, unread = false).copy(pubDate = 20))
+            items.add(item(3, unread = true, starred = false).copy(pubDate = 5))
+            items.add(item(4, unread = false, starred = true).copy(pubDate = 1))
+            repeat(SyncEngine.MAX_LOCAL_ITEMS - 2) { i ->
+                items.add(item(100L + i, unread = true).copy(pubDate = 1000L + i))
+            }
         }
-        val api = FakeNewsApi(
-            itemsUpdatedResponse = ItemsResponse(
-                listOf(
-                    ItemDto(id = 8, title = "new title", feedId = 1, unread = false, lastModified = 6)
-                )
-            )
-        )
+        SyncEngine(FakeNewsApi(), FakeFolderDao(), FakeFeedDao(), itemDao).pruneLocalDatabase()
 
-        SyncEngine(api, FakeFolderDao(), FakeFeedDao(), itemDao).incrementalSync()
+        val ids = itemDao.items.map { it.id }
+        // Still over the ceiling: the read rows that fit under it are kept,
+        // only enough read history is dropped to get back under if it can.
+        assertEquals(SyncEngine.MAX_LOCAL_ITEMS, itemDao.items.size)
+        assertFalse("old read article must go", 1L in ids)
+        assertFalse("old read article must go", 2L in ids)
+        assertTrue("unread must stay", 3L in ids)
+        assertTrue("starred must stay", 4L in ids)
+    }
 
-        assertEquals(true, itemDao.items.first { it.id == 8L }.savedLocally)
+    @Test
+    fun `pruneLocalDatabase leaves the database alone under the ceiling`() = runTest {
+        val itemDao = FakeItemDao().apply {
+            repeat(SyncEngine.MAX_LOCAL_ITEMS) { i -> items.add(item(1L + i, unread = false)) }
+        }
+        SyncEngine(FakeNewsApi(), FakeFolderDao(), FakeFeedDao(), itemDao).pruneLocalDatabase()
+        assertEquals(SyncEngine.MAX_LOCAL_ITEMS, itemDao.items.size)
     }
 
     @Test

@@ -1,6 +1,5 @@
 package app.ocnews.ui.list
 
-import app.ocnews.data.local.toSummary
 import app.ocnews.data.repo.NetworkStatus
 import app.ocnews.data.repo.NewsRepository
 import app.ocnews.data.settings.ReadState
@@ -668,13 +667,10 @@ class ListViewModelTest {
     }
 
     @Test
-    fun `filterItems local scope keeps only saved items`() {
-        val items = listOf(
-            summary(1, unread = true),
-            summary(2, unread = false).copy(savedLocally = true),
-        )
+    fun `filterItems local scope is everything the device holds`() {
+        val items = listOf(summary(1, unread = true), summary(2, unread = false))
         val result = filterItems(items, emptyList(), Scope.Local, readState = ReadState.ALL)
-        assertEquals(listOf(2L), result.map { it.id })
+        assertEquals(listOf(1L, 2L), result.map { it.id })
     }
 
     @Test
@@ -686,19 +682,6 @@ class ListViewModelTest {
         )
         val result = filterItems(items, emptyList(), Scope.Feed(10), readState = ReadState.ALL)
         assertEquals(listOf(1L), result.map { it.id })
-    }
-
-    @Test
-    fun `toggleSavedLocally flips the local-save flag`() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        try {
-            val (vm, itemDao) = viewModel()
-            vm.toggleSavedLocally(4L, saved = false)
-            advanceUntilIdle()
-            assertEquals(listOf(4L to true), itemDao.setSavedLocallyCalls)
-        } finally {
-            Dispatchers.resetMain()
-        }
     }
 
     @Test
@@ -728,9 +711,4 @@ class ListViewModelTest {
         assertEquals(app.ocnews.data.settings.OpenWith.EXTERNAL_BROWSER, s.openWithFor(7L))
     }
 
-    @Test
-    fun `summary carries the local-save flag`() {
-        val entity = item(9, unread = false).copy(savedLocally = true)
-        assertTrue(entity.toSummary().savedLocally)
-    }
 }

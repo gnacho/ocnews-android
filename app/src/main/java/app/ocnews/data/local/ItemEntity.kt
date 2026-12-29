@@ -41,7 +41,4 @@ data class ItemEntity(
     // Outbound queue: true when the effective value differs from the server.
     val unreadPending: Boolean = false,
     val starredPending: Boolean = false,
-    // Saved in the app: a local copy that survives the server purge of read
-    // and unstarred articles. Drives the drawer's "Local articles" scope.
-    val savedLocally: Boolean = false,
 )

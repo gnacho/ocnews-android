@@ -211,6 +211,5 @@
     <string name="delete_feed_confirm_message">Delete "%1$s"? Its articles will be removed too.</string>
     <string name="delete">Delete</string>
     <string name="feed_name">Feed name</string>
-    <string name="saved_locally">Saved in the app</string>
     <string name="unread_articles">Unread articles</string>
 </resources>

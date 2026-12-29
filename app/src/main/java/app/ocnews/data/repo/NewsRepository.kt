@@ -89,6 +89,7 @@ class NewsRepository(
         engine.pushPendingState()
         val hasItems = itemDao.getHighestLastModified() != null
         if (hasItems) engine.incrementalSync() else engine.initialSync()
+        engine.pruneLocalDatabase()
     }
 
     suspend fun setUnread(itemId: Long, unread: Boolean) = itemDao.setUnread(itemId, unread)
@@ -104,10 +105,6 @@ class NewsRepository(
     fun observeStarred(): Flow<List<ItemSummary>> = itemDao.getStarredSummaries()
     fun observeUnreadCount(): Flow<Int> = itemDao.observeUnreadCount()
     fun observeStarredCount(): Flow<Int> = itemDao.observeStarredCount()
-    fun observeSavedLocally(): Flow<List<ItemSummary>> = itemDao.getSavedLocallySummaries()
-    fun observeSavedLocallyCount(): Flow<Int> = itemDao.observeSavedLocallyCount()
-
-    suspend fun setSavedLocally(itemId: Long, saved: Boolean) = itemDao.setSavedLocally(itemId, saved)
     fun observeItemsByFeed(feedId: Long): Flow<List<ItemSummary>> = itemDao.getByFeedSummaries(feedId)
 
     // Full row (including the HTML body) for the reader.

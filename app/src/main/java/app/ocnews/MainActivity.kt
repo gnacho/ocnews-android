@@ -294,7 +294,6 @@ class MainActivity : ComponentActivity() {
                             listViewModel.pendingImageDownload.collectAsStateWithLifecycle()
                         val fullTextFeedIds by listViewModel.fullTextFeedIds.collectAsStateWithLifecycle()
                         val fullTextFailed by listViewModel.fullTextFailed.collectAsStateWithLifecycle()
-                        val localCount by listViewModel.localCount.collectAsStateWithLifecycle()
                         val notifyFeedIds by listViewModel.notifyFeedIds.collectAsStateWithLifecycle()
                         val openWith by listViewModel.openWith.collectAsStateWithLifecycle()
 
@@ -307,7 +306,6 @@ class MainActivity : ComponentActivity() {
                             syncing = syncing,
                             unreadCount = unreadCount,
                             starredCount = starredCount,
-                            localCount = localCount,
                             serverUrl = currentSession.serverUrl,
                             settings = settings,
                             isDark = darkTheme,
@@ -338,7 +336,6 @@ class MainActivity : ComponentActivity() {
                             onMoveFeed = listViewModel::moveFeed,
                             onSetNotifyFeed = listViewModel::setNotifyFeed,
                             onSetFullTextFeed = listViewModel::setFullTextFeed,
-                            onToggleSavedLocally = listViewModel::toggleSavedLocally,
                             onSetOpenWith = listViewModel::setOpenWith,
                             onSetOpenWithFeed = listViewModel::setOpenWithFeed,
                             onFetchFull = listViewModel::fetchFullContent,

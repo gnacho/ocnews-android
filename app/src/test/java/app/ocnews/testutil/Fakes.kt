@@ -187,7 +187,6 @@ class FakeItemDao : ItemDao {
     val clearStarred = mutableListOf<List<Long>>()
     val setUnreadCalls = mutableListOf<Pair<Long, Boolean>>()
     val setStarredCalls = mutableListOf<Pair<Long, Boolean>>()
-    val setSavedLocallyCalls = mutableListOf<Pair<Long, Boolean>>()
 
     // Mirrors the DAO's REPLACE strategy.
     override suspend fun upsertAll(items: List<ItemEntity>) {
@@ -212,15 +211,15 @@ class FakeItemDao : ItemDao {
     override suspend fun clearFullBodies() {
         for (i in items.indices) items[i] = items[i].copy(fullBody = null)
     }
-    override suspend fun setSavedLocally(id: Long, saved: Boolean) {
-        setSavedLocallyCalls += id to saved
-        val idx = items.indexOfFirst { it.id == id }
-        if (idx >= 0) items[idx] = items[idx].copy(savedLocally = saved)
+    override suspend fun count(): Int = items.size
+    override suspend fun getOldestReadUnstarred(limit: Int): List<Long> =
+        items.filter { !it.unread && !it.starred }
+            .sortedBy { it.pubDate }
+            .take(limit)
+            .map { it.id }
+    override suspend fun deleteByIds(ids: List<Long>) {
+        items.removeAll { it.id in ids }
     }
-    override suspend fun getSavedLocallyIds(ids: List<Long>): List<Long> =
-        items.filter { it.savedLocally && it.id in ids }.map { it.id }
-    override fun getSavedLocallySummaries(): Flow<List<ItemSummary>> = emptyFlow()
-    override fun observeSavedLocallyCount(): Flow<Int> = emptyFlow()
     override suspend fun getFullBodies(ids: List<Long>): List<app.ocnews.data.local.ItemFullBody> =
         items.filter { it.id in ids && it.fullBody != null }
             .map { app.ocnews.data.local.ItemFullBody(it.id, it.fullBody!!) }

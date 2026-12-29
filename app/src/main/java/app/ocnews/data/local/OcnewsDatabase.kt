@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [FolderEntity::class, FeedEntity::class, ItemEntity::class],
-    version = 4,
+    version = 3,
     exportSchema = false,
 )
 abstract class OcnewsDatabase : RoomDatabase() {
@@ -16,13 +16,6 @@ abstract class OcnewsDatabase : RoomDatabase() {
     abstract fun itemDao(): ItemDao
 
     companion object {
-        // v4 adds the local-save flag behind the "Local articles" scope.
-        val MIGRATION_3_4 = object : Migration(3, 4) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE item ADD COLUMN savedLocally INTEGER NOT NULL DEFAULT 0")
-            }
-        }
-
         // v3 stores the server-side full text for offline reading.
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {

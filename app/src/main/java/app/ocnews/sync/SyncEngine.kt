@@ -62,18 +62,13 @@ class SyncEngine(
         itemDao.upsertAll(withOfflineText(updated.items.map { it.toEntity() }))
     }
 
-    // The insert replaces the whole row, so carry the downloaded offline text
-    // and the local-save flag over from the row already stored.
+    // The insert replaces the whole row, so carry the downloaded offline text over.
     private suspend fun withOfflineText(items: List<app.ocnews.data.local.ItemEntity>) =
         if (items.isEmpty()) {
             items
         } else {
             val existing = itemDao.getFullBodies(items.map { it.id }).associate { it.id to it.fullBody }
-            val saved = itemDao.getSavedLocallyIds(items.map { it.id }).toSet()
-            items.map { item ->
-                val withBody = existing[item.id]?.let { item.copy(fullBody = it) } ?: item
-                if (item.id in saved) withBody.copy(savedLocally = true) else withBody
-            }
+            items.map { item -> existing[item.id]?.let { item.copy(fullBody = it) } ?: item }
         }
 
     private suspend fun refreshFoldersAndFeeds() {
@@ -83,6 +78,20 @@ class SyncEngine(
         feedDao.upsertAll(
             feeds.feeds.map { it.toEntity().copy(faviconLink = resolveUrl(it.faviconLink.orEmpty())) }
         )
+    }
+
+    // Local rotation: keeps the database under MAX_LOCAL_ITEMS, dropping the
+    // oldest read and unstarred rows. An unread or starred article is never a
+    // candidate, so the database can stay over the ceiling when everything is
+    // unread, which is how News behaves.
+    suspend fun pruneLocalDatabase() {
+        val total = itemDao.count()
+        val over = total - MAX_LOCAL_ITEMS
+        if (over <= 0) return
+        val victims = itemDao.getOldestReadUnstarred(over)
+        for (batch in victims.chunked(BATCH_SIZE)) {
+            itemDao.deleteByIds(batch)
+        }
     }
 
     // Drains pending read/unread and star/unstar changes to the server.
@@ -113,6 +122,11 @@ class SyncEngine(
 
     companion object {
         const val BATCH_SIZE = 300
+
+        // Local database ceiling (same value as Nextcloud News Android's
+        // Constants.maxItemsCount). Over it, the oldest read and unstarred
+        // articles are dropped; an unread or starred one never is.
+        const val MAX_LOCAL_ITEMS = 5000
 
         // How many read articles the first sync brings down. The unread pull
         // above is unbounded because unread is what the app is for; history is
