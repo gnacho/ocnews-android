@@ -1,5 +1,8 @@
 package app.ocnews.ui.login
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
@@ -27,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -34,6 +38,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.ocnews.BuildConfig
 import app.ocnews.R
+import app.ocnews.ui.needsLocalNetworkPermission
 import app.ocnews.util.normalizeServerUrl
 
 @Composable
@@ -52,6 +57,22 @@ fun LoginScreen(
     onCopyDiagnostics: (List<String>) -> Unit,
 ) {
     var provider by remember { mutableStateOf(ServerProvider.OPENCLOUD) }
+    val context = LocalContext.current
+    var localNetworkDenied by remember { mutableStateOf(false) }
+    val localNetworkLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        localNetworkDenied = !granted
+        if (granted) onLogin()
+    }
+    fun submitLogin() {
+        if (needsLocalNetworkPermission(context)) {
+            localNetworkLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        } else {
+            localNetworkDenied = false
+            onLogin()
+        }
+    }
     val passwordLabel = when (provider) {
         ServerProvider.OPENCLOUD -> R.string.app_token
         ServerProvider.NEXTCLOUD -> R.string.app_password
@@ -167,6 +188,13 @@ fun LoginScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        if (localNetworkDenied) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.err_local_network_denied),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Spacer(Modifier.height(16.dp))
         // Nextcloud: reuse the account already configured in the Nextcloud app.
         if (provider == ServerProvider.NEXTCLOUD) {
@@ -225,7 +253,7 @@ fun LoginScreen(
         }
         Spacer(Modifier.height(16.dp))
         Button(
-            onClick = onLogin,
+            onClick = ::submitLogin,
             enabled = !state.loading,
             modifier = Modifier.fillMaxWidth(),
         ) {
