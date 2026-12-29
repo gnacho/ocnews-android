@@ -4,6 +4,12 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.34] - 2026-12-29
+
+### Fixed
+
+- Signing in to a server on the local network timed out on Android 17 because the app did not declare or request the local network permission (#200).
+
 ## [0.2.32] - 2026-12-26
 
 ### Fixed
