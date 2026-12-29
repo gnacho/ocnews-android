@@ -34,6 +34,7 @@ import app.ocnews.sync.SyncScheduler
 import app.ocnews.ui.addfeed.AddFeedViewModel
 import app.ocnews.ui.list.ListViewModel
 import app.ocnews.ui.list.MainScreen
+import app.ocnews.ui.RequestLocalNetworkPermission
 import app.ocnews.ui.login.LoginScreen
 import app.ocnews.ui.login.LoginViewModel
 import app.ocnews.ui.settings.SettingsScreen
@@ -84,6 +85,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
+            RequestLocalNetworkPermission()
             val settings by settingsViewModel.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             val darkTheme = when (settings.theme) {
                 ThemeMode.DARK -> true
