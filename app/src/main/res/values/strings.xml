@@ -212,4 +212,12 @@
     <string name="delete">Delete</string>
     <string name="feed_name">Feed name</string>
     <string name="unread_articles">Unread articles</string>
+    <string name="notification_channel_name">New articles</string>
+    <string name="notification_channel_description">Alerts for the feeds you marked</string>
+    <string name="notify_new_articles_none">None</string>
+    <string name="notify_permission_denied">No notification permission</string>
+    <plurals name="notify_new_articles">
+        <item quantity="one">%d new article</item>
+        <item quantity="other">%d new articles</item>
+    </plurals>
 </resources>

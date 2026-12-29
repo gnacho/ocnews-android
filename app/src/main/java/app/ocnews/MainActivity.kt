@@ -296,6 +296,20 @@ class MainActivity : ComponentActivity() {
                         val fullTextFailed by listViewModel.fullTextFailed.collectAsStateWithLifecycle()
                         val notifyFeedIds by listViewModel.notifyFeedIds.collectAsStateWithLifecycle()
                         val openWith by listViewModel.openWith.collectAsStateWithLifecycle()
+                        // Ask for the notification permission the first time a feed is
+                        // marked to notify. A denied permission leaves the app working,
+                        // the setting just cannot post anything.
+                        val notifPermissionLauncher = rememberLauncherForActivityResult(
+                            ActivityResultContracts.RequestPermission()
+                        ) { granted ->
+                            if (!granted) {
+                                Toast.makeText(
+                                    context,
+                                    getString(R.string.notify_permission_denied),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
 
                         MainScreen(
                             folders = folders,
@@ -334,7 +348,12 @@ class MainActivity : ComponentActivity() {
                             onRenameFeed = listViewModel::renameFeed,
                             onDeleteFeed = listViewModel::deleteFeed,
                             onMoveFeed = listViewModel::moveFeed,
-                            onSetNotifyFeed = listViewModel::setNotifyFeed,
+                            onSetNotifyFeed = { feedId, enabled ->
+                                listViewModel.setNotifyFeed(feedId, enabled)
+                                if (enabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                    notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            },
                             onSetFullTextFeed = listViewModel::setFullTextFeed,
                             onSetOpenWith = listViewModel::setOpenWith,
                             onSetOpenWithFeed = listViewModel::setOpenWithFeed,

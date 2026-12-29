@@ -212,4 +212,12 @@
     <string name="delete">Eliminar</string>
     <string name="feed_name">Nombre de la fuente</string>
     <string name="unread_articles">Artículos sin leer</string>
+    <string name="notification_channel_name">Artículos nuevos</string>
+    <string name="notification_channel_description">Avisos de las fuentes marcadas</string>
+    <string name="notify_new_articles_none">Ninguna</string>
+    <string name="notify_permission_denied">Sin permiso de notificaciones</string>
+    <plurals name="notify_new_articles">
+        <item quantity="one">%d artículo nuevo</item>
+        <item quantity="other">%d artículos nuevos</item>
+    </plurals>
 </resources>

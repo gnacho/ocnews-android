@@ -211,6 +211,9 @@ class FakeItemDao : ItemDao {
     override suspend fun clearFullBodies() {
         for (i in items.indices) items[i] = items[i].copy(fullBody = null)
     }
+    override suspend fun knownIds(): List<Long> = items.map { it.id }
+    override suspend fun newItemsSince(known: Set<Long>): List<ItemEntity> =
+        items.filter { it.id !in known }
     override suspend fun count(): Int = items.size
     override suspend fun getOldestReadUnstarred(limit: Int): List<Long> =
         items.filter { !it.unread && !it.starred }

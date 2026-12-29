@@ -76,6 +76,23 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `incrementalSync returns only the items that arrived`() = runTest {
+        val itemDao = FakeItemDao().apply {
+            items.add(item(1, unread = true).copy(lastModified = 5))
+        }
+        val api = FakeNewsApi(
+            itemsUpdatedResponse = ItemsResponse(
+                listOf(
+                    ItemDto(id = 1, feedId = 1, unread = true, lastModified = 6),
+                    ItemDto(id = 2, feedId = 1, unread = true, lastModified = 7),
+                )
+            )
+        )
+        val result = SyncEngine(api, FakeFolderDao(), FakeFeedDao(), itemDao).incrementalSync()
+        assertEquals(listOf(2L), result.newItems.map { it.id })
+    }
+
+    @Test
     fun `pruneLocalDatabase drops the oldest read and unstarred rows over the ceiling`() = runTest {
         val itemDao = FakeItemDao().apply {
             // Four old rows over the ceiling: two read, one unread, one starred.

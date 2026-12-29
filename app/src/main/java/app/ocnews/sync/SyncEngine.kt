@@ -3,6 +3,7 @@ package app.ocnews.sync
 import app.ocnews.data.local.FeedDao
 import app.ocnews.data.local.FolderDao
 import app.ocnews.data.local.ItemDao
+import app.ocnews.data.local.ItemEntity
 import app.ocnews.data.remote.NewsApi
 import app.ocnews.data.remote.dto.MarkMultipleRequest
 import app.ocnews.data.settings.ReadState
@@ -18,8 +19,11 @@ class SyncEngine(
     private val itemDao: ItemDao,
     private val resolveUrl: (String) -> String = { it },
 ) {
-    suspend fun initialSync() {
+    data class SyncResult(val newItems: List<ItemEntity> = emptyList())
+
+    suspend fun initialSync(): SyncResult {
         refreshFoldersAndFeeds()
+        val known = itemDao.knownIds().toSet()
 
         // Unread items: type=3 (all), getRead=false, batchSize=-1, oldest first.
         val unread = api.items(
@@ -50,17 +54,24 @@ class SyncEngine(
         // Starred items (may include read ones).
         val starred = api.items(type = 2, getRead = true, batchSize = -1, oldestFirst = true)
         itemDao.upsertAll(withOfflineText(starred.items.map { it.toEntity() }))
+        return SyncResult(newEntries(known))
     }
 
-    suspend fun incrementalSync() {
+    suspend fun incrementalSync(): SyncResult {
         // Folders and feeds have no incremental endpoint in v1.3, so refresh them
         // on every sync to pick up remote changes from other clients.
         refreshFoldersAndFeeds()
+        val known = itemDao.knownIds().toSet()
 
         val watermark = itemDao.getHighestLastModified() ?: 0L
         val updated = api.itemsUpdated(lastModified = watermark)
         itemDao.upsertAll(withOfflineText(updated.items.map { it.toEntity() }))
+        return SyncResult(newEntries(known))
     }
+
+    // Rows inserted by this sync: ids present now that were not there before.
+    private suspend fun newEntries(known: Set<Long>): List<ItemEntity> =
+        itemDao.newItemsSince(known)
 
     // The insert replaces the whole row, so carry the downloaded offline text over.
     private suspend fun withOfflineText(items: List<app.ocnews.data.local.ItemEntity>) =
