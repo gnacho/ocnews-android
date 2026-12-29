@@ -195,4 +195,29 @@
     <string name="err_enter_url">Introduce una URL</string>
     <string name="err_no_feeds">No se encontraron feeds en esta URL</string>
     <string name="err_generic">Error</string>
+    <string name="local_articles">Artículos locales</string>
+    <string name="rename_feed">Renombrar fuente</string>
+    <string name="delete_feed">Eliminar fuente</string>
+    <string name="move_feed">Mover fuente</string>
+    <string name="feed_notifications">Notificaciones</string>
+    <string name="notifications_none">Ninguna</string>
+    <string name="notifications_this_feed">Solo esta fuente</string>
+    <string name="open_with">Abrir con</string>
+    <string name="open_with_detailed">Vista detallada</string>
+    <string name="open_with_chrome_tabs">Pestañas dentro de Chrome</string>
+    <string name="open_with_external_browser">Navegador externo</string>
+    <string name="feed_actions">Acciones de la fuente</string>
+    <string name="delete_feed_confirm_title">Eliminar fuente</string>
+    <string name="delete_feed_confirm_message">¿Eliminar «%1$s»? También se borrarán sus artículos.</string>
+    <string name="delete">Eliminar</string>
+    <string name="feed_name">Nombre de la fuente</string>
+    <string name="unread_articles">Artículos sin leer</string>
+    <string name="notification_channel_name">Artículos nuevos</string>
+    <string name="notification_channel_description">Avisos de las fuentes marcadas</string>
+    <string name="notify_new_articles_none">Ninguna</string>
+    <string name="notify_permission_denied">Sin permiso de notificaciones</string>
+    <plurals name="notify_new_articles">
+        <item quantity="one">%d artículo nuevo</item>
+        <item quantity="other">%d artículos nuevos</item>
+    </plurals>
 </resources>

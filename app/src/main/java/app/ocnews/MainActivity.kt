@@ -294,6 +294,22 @@ class MainActivity : ComponentActivity() {
                             listViewModel.pendingImageDownload.collectAsStateWithLifecycle()
                         val fullTextFeedIds by listViewModel.fullTextFeedIds.collectAsStateWithLifecycle()
                         val fullTextFailed by listViewModel.fullTextFailed.collectAsStateWithLifecycle()
+                        val notifyFeedIds by listViewModel.notifyFeedIds.collectAsStateWithLifecycle()
+                        val openWith by listViewModel.openWith.collectAsStateWithLifecycle()
+                        // Ask for the notification permission the first time a feed is
+                        // marked to notify. A denied permission leaves the app working,
+                        // the setting just cannot post anything.
+                        val notifPermissionLauncher = rememberLauncherForActivityResult(
+                            ActivityResultContracts.RequestPermission()
+                        ) { granted ->
+                            if (!granted) {
+                                Toast.makeText(
+                                    context,
+                                    getString(R.string.notify_permission_denied),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
 
                         MainScreen(
                             folders = folders,
@@ -326,7 +342,21 @@ class MainActivity : ComponentActivity() {
                             fullTextFailed = fullTextFailed,
                             onFullTextFailedShown = listViewModel::clearFullTextFailed,
                             fullTextFeedIds = fullTextFeedIds,
+                            notifyFeedIds = notifyFeedIds,
+                            openWith = openWith,
                             onSaveFeedSettings = listViewModel::saveFeedSettings,
+                            onRenameFeed = listViewModel::renameFeed,
+                            onDeleteFeed = listViewModel::deleteFeed,
+                            onMoveFeed = listViewModel::moveFeed,
+                            onSetNotifyFeed = { feedId, enabled ->
+                                listViewModel.setNotifyFeed(feedId, enabled)
+                                if (enabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                    notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            },
+                            onSetFullTextFeed = listViewModel::setFullTextFeed,
+                            onSetOpenWith = listViewModel::setOpenWith,
+                            onSetOpenWithFeed = listViewModel::setOpenWithFeed,
                             onFetchFull = listViewModel::fetchFullContent,
                             onLoadDetail = listViewModel::loadItemDetail,
                             addFeedViewModel = addFeedViewModel,

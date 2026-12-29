@@ -22,6 +22,7 @@ class OcnewsApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.start()
         SyncScheduler.schedule(this, 15)
         applicationScope.launch { container.migrateLegacyToken() }
         // Keep the image disk cache sized from the settings.

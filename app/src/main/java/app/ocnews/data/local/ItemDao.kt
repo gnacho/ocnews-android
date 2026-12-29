@@ -86,6 +86,27 @@ interface ItemDao {
     @Query("UPDATE item SET starredPending = 0 WHERE id IN (:ids)")
     suspend fun clearStarredPending(ids: List<Long>)
 
+    @Query("SELECT id FROM item")
+    suspend fun knownIds(): List<Long>
+
+    @Query("SELECT * FROM item WHERE id NOT IN (:known)")
+    suspend fun newItemsSince(known: Set<Long>): List<ItemEntity>
+
+    // Local rotation (mirrors Nextcloud News Android's clearDatabaseOverSize):
+    // keep the newest :max rows. Only read, unstarred items are candidates,
+    // never an unread one, so an over-limit database can still overflow.
+    @Query("SELECT COUNT(*) FROM item")
+    suspend fun count(): Int
+
+    @Query(
+        "SELECT id FROM item WHERE unread = 0 AND starred = 0 " +
+            "ORDER BY pubDate ASC LIMIT :limit"
+    )
+    suspend fun getOldestReadUnstarred(limit: Int): List<Long>
+
+    @Query("DELETE FROM item WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
     @Query("UPDATE item SET fullBody = NULL")
     suspend fun clearFullBodies()
 

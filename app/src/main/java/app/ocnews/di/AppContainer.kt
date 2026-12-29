@@ -20,7 +20,9 @@ import app.ocnews.update.GitHubReleases
 import app.ocnews.update.GitHubUpdateRepository
 import app.ocnews.update.UpdateInstaller
 import app.ocnews.update.UpdateRepository
+import app.ocnews.notify.FeedNotifier
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -51,6 +53,8 @@ class AppContainer(context: Context) {
         Unit
     }
 
+    val notifier: FeedNotifier = FeedNotifier(appContext)
+
     val repository: NewsRepository = NewsRepository(
         sessionStore = sessionStore,
         folderDao = database.folderDao(),
@@ -59,7 +63,13 @@ class AppContainer(context: Context) {
         apiFactory = { session ->
             ApiClient.create(session.baseUrl) { Credentials(session.username, session.token) }
         },
+        onNewItems = { items, feeds, notifyFeedIds -> notifier.notifyNewItems(items, feeds, notifyFeedIds) },
+        notifyFeedIds = { settingsStore.settings.first().notifyFeedIds },
     )
+
+    fun start() {
+        // Nothing to start here yet; kept so the Application boot stays a single call.
+    }
 
     // The updater talks to GitHub only: no credentials, no interceptors of the News API.
     private val updateHttpClient: OkHttpClient by lazy {

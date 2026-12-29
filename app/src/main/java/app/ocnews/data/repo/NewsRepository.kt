@@ -39,6 +39,10 @@ class NewsRepository(
     private val feedDao: FeedDao,
     private val itemDao: ItemDao,
     private val apiFactory: (Session) -> NewsApi,
+    // Called after a sync with the rows that sync added, so a platform layer
+    // can raise notifications. Null in tests and headless paths.
+    private val onNewItems: ((List<ItemEntity>, List<FeedEntity>, Set<Long>) -> Unit)? = null,
+    private val notifyFeedIds: (suspend () -> Set<Long>)? = null,
 ) {
     val session: Flow<Session?> = sessionStore.session
 
@@ -88,7 +92,15 @@ class NewsRepository(
         )
         engine.pushPendingState()
         val hasItems = itemDao.getHighestLastModified() != null
-        if (hasItems) engine.incrementalSync() else engine.initialSync()
+        val result = if (hasItems) engine.incrementalSync() else engine.initialSync()
+        engine.pruneLocalDatabase()
+        val hook = onNewItems
+        if (hook != null && result.newItems.isNotEmpty()) {
+            val ids = notifyFeedIds?.invoke().orEmpty()
+            if (ids.isNotEmpty()) {
+                hook(result.newItems, feedDao.getAll().first(), ids)
+            }
+        }
     }
 
     suspend fun setUnread(itemId: Long, unread: Boolean) = itemDao.setUnread(itemId, unread)

@@ -47,6 +47,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -87,6 +89,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -153,6 +156,8 @@ import app.ocnews.data.local.FolderEntity
 import app.ocnews.data.local.ItemEntity
 import app.ocnews.data.local.ItemSummary
 import app.ocnews.data.settings.AppSettings
+import app.ocnews.data.settings.OpenWith
+import app.ocnews.data.settings.FeedNotifications
 import app.ocnews.data.settings.FeedListStyle
 import app.ocnews.data.settings.ReadState
 import app.ocnews.data.settings.SwipeAction
@@ -192,6 +197,12 @@ private val READ_STATE_LABELS = listOf(
     ReadState.ALL to R.string.read_state_all,
 )
 
+private val OPEN_WITH_OPTIONS = listOf(
+    R.string.open_with_detailed to OpenWith.DETAILED,
+    R.string.open_with_chrome_tabs to OpenWith.CHROME_TABS,
+    R.string.open_with_external_browser to OpenWith.EXTERNAL_BROWSER,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
@@ -225,7 +236,16 @@ fun MainScreen(
     fullTextFailed: Boolean,
     onFullTextFailedShown: () -> Unit,
     fullTextFeedIds: Set<Long>,
-    onSaveFeedSettings: (Long, Long?, Boolean) -> Unit,
+    notifyFeedIds: Set<Long>,
+    openWith: OpenWith,
+    onSaveFeedSettings: (Long, Long?, Boolean, Boolean) -> Unit,
+    onRenameFeed: (Long, String) -> Unit,
+    onDeleteFeed: (Long) -> Unit,
+    onMoveFeed: (Long, Long?) -> Unit,
+    onSetNotifyFeed: (Long, Boolean) -> Unit,
+    onSetFullTextFeed: (Long, Boolean) -> Unit,
+    onSetOpenWith: (OpenWith) -> Unit,
+    onSetOpenWithFeed: (Long, OpenWith?) -> Unit,
     onFetchFull: (Long) -> Unit,
     onLoadDetail: (Long) -> Unit,
     addFeedViewModel: AddFeedViewModel,
@@ -244,10 +264,20 @@ fun MainScreen(
     var readerItems by remember { mutableStateOf<List<ItemSummary>?>(null) }
     var readerOpen by remember { mutableStateOf(false) }
     var feedSettingsFor by remember { mutableStateOf<FeedEntity?>(null) }
+    // Long-press menu for a feed, plus the dialogs it can open.
+    var feedMenuFor by remember { mutableStateOf<FeedEntity?>(null) }
+    var renameFeedFor by remember { mutableStateOf<FeedEntity?>(null) }
+    var deleteFeedFor by remember { mutableStateOf<FeedEntity?>(null) }
+    var moveFeedFor by remember { mutableStateOf<FeedEntity?>(null) }
+    var notificationsFeedFor by remember { mutableStateOf<FeedEntity?>(null) }
+    var openWithFeedFor by remember { mutableStateOf<FeedEntity?>(null) }
     var showAddFeed by remember { mutableStateOf(false) }
+    // Folders start collapsed; tapping the chevron expands them.
+    var expandedFolders by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var searchActive by remember { mutableStateOf(false) }
     var profileMenuOpen by remember { mutableStateOf(false) }
     var readStateMenuOpen by remember { mutableStateOf(false) }
+    var openWithMenuOpen by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -278,11 +308,91 @@ fun MainScreen(
             feed = feed,
             folders = folders,
             fullText = fullTextFeedIds.contains(feed.id),
-            onSave = { folderId, fullText ->
-                onSaveFeedSettings(feed.id, folderId, fullText)
+            notify = notifyFeedIds.contains(feed.id),
+            onSave = { folderId, fullText, notify ->
+                onSaveFeedSettings(feed.id, folderId, fullText, notify)
                 feedSettingsFor = null
             },
             onDismiss = { feedSettingsFor = null },
+        )
+    }
+
+    // Long-press menu: the feed actions live here now, one place per feed.
+    feedMenuFor?.let { feed ->
+        FeedActionsDialog(
+            feed = feed,
+            onDismiss = { feedMenuFor = null },
+            onRename = { feedMenuFor = null; renameFeedFor = feed },
+            onDelete = { feedMenuFor = null; deleteFeedFor = feed },
+            onMove = { feedMenuFor = null; moveFeedFor = feed },
+            onNotifications = { feedMenuFor = null; notificationsFeedFor = feed },
+            onOpenWith = { feedMenuFor = null; openWithFeedFor = feed },
+        )
+    }
+
+    renameFeedFor?.let { feed ->
+        FeedRenameDialog(
+            feed = feed,
+            onConfirm = { title ->
+                onRenameFeed(feed.id, title)
+                renameFeedFor = null
+            },
+            onDismiss = { renameFeedFor = null },
+        )
+    }
+
+    deleteFeedFor?.let { feed ->
+        AlertDialog(
+            onDismissRequest = { deleteFeedFor = null },
+            title = { Text(stringResource(R.string.delete_feed_confirm_title)) },
+            text = { Text(stringResource(R.string.delete_feed_confirm_message, feed.title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteFeed(feed.id)
+                    deleteFeedFor = null
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteFeedFor = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    moveFeedFor?.let { feed ->
+        FeedMoveDialog(
+            feed = feed,
+            folders = folders,
+            onConfirm = { folderId ->
+                onMoveFeed(feed.id, folderId)
+                moveFeedFor = null
+            },
+            onDismiss = { moveFeedFor = null },
+        )
+    }
+
+    notificationsFeedFor?.let { feed ->
+        FeedNotificationsDialog(
+            feed = feed,
+            notify = notifyFeedIds.contains(feed.id),
+            onConfirm = { enabled ->
+                onSetNotifyFeed(feed.id, enabled)
+                notificationsFeedFor = null
+            },
+            onDismiss = { notificationsFeedFor = null },
+        )
+    }
+
+    openWithFeedFor?.let { feed ->
+        FeedOpenWithDialog(
+            feed = feed,
+            openWith = openWith,
+            onConfirm = { mode ->
+                onSetOpenWithFeed(feed.id, mode)
+                openWithFeedFor = null
+            },
+            onDismiss = { openWithFeedFor = null },
         )
     }
 
@@ -335,8 +445,8 @@ fun MainScreen(
                     scope = scope,
                     unreadCount = unreadCount,
                     starredCount = starredCount,
-                    onFeedSettings = { feed ->
-                        feedSettingsFor = feed
+                    onFeedActions = { feed ->
+                        feedMenuFor = feed
                         coroutineScope.launch { drawerState.close() }
                     },
                     onSelectScope = { s ->
@@ -344,6 +454,10 @@ fun MainScreen(
                         coroutineScope.launch { drawerState.close() }
                     },
                     onOpenSettings = onOpenSettings,
+                    expandedFolders = expandedFolders,
+                    onToggleFolder = { id ->
+                        expandedFolders = if (id in expandedFolders) expandedFolders - id else expandedFolders + id
+                    },
                 )
             }
         },
@@ -500,7 +614,46 @@ fun MainScreen(
                                                 onMarkAllRead()
                                             },
                                         )
-
+                                        // Global "Open with": how an article opens
+                                        // from the list. Detailed reader by default.
+                                        var openWithMenuY by remember { mutableIntStateOf(0) }
+                                        Box(
+                                            Modifier.onGloballyPositioned { coords ->
+                                                openWithMenuY = (coords.positionInRoot().y + coords.size.height).toInt()
+                                            },
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        stringResource(R.string.open_with) + ": " +
+                                                            stringResource(
+                                                                when (openWith) {
+                                                                    OpenWith.DETAILED -> R.string.open_with_detailed
+                                                                    OpenWith.CHROME_TABS -> R.string.open_with_chrome_tabs
+                                                                    OpenWith.EXTERNAL_BROWSER -> R.string.open_with_external_browser
+                                                                }
+                                                            )
+                                                    )
+                                                },
+                                                onClick = { openWithMenuOpen = true },
+                                            )
+                                            AppMenu(
+                                                expanded = openWithMenuOpen,
+                                                onDismissRequest = { openWithMenuOpen = false },
+                                                topOffset = with(LocalDensity.current) { openWithMenuY.toDp() },
+                                            ) {
+                                                OPEN_WITH_OPTIONS.forEach { (label, mode) ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(label)) },
+                                                        onClick = {
+                                                            openWithMenuOpen = false
+                                                            profileMenuOpen = false
+                                                            onSetOpenWith(mode)
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -545,9 +698,31 @@ fun MainScreen(
                             onToggleRead = onToggleRead,
                             onToggleStarred = onToggleStarred,
                             onItemClick = { item ->
-                                readerItems = items
-                                readerOpen = true
-                                selectedIndex = items.indexOfFirst { it.id == item.id }.takeIf { it >= 0 }
+                                when (settings.openWithFor(item.feedId)) {
+                                    OpenWith.DETAILED -> {
+                                        readerItems = items
+                                        readerOpen = true
+                                        selectedIndex = items.indexOfFirst { it.id == item.id }.takeIf { it >= 0 }
+                                    }
+                                    OpenWith.CHROME_TABS -> {
+                                        if (openInChromeTabs(context, item.url)) {
+                                            onToggleRead(item.id, item.unread)
+                                        } else {
+                                            readerItems = items
+                                            readerOpen = true
+                                            selectedIndex = items.indexOfFirst { it.id == item.id }.takeIf { it >= 0 }
+                                        }
+                                    }
+                                    OpenWith.EXTERNAL_BROWSER -> {
+                                        if (openExternal(context, item.url)) {
+                                            onToggleRead(item.id, item.unread)
+                                        } else {
+                                            readerItems = items
+                                            readerOpen = true
+                                            selectedIndex = items.indexOfFirst { it.id == item.id }.takeIf { it >= 0 }
+                                        }
+                                    }
+                                }
                             },
                         )
                     }
@@ -597,11 +772,13 @@ private fun FeedSettingsDialog(
     feed: FeedEntity,
     folders: List<FolderEntity>,
     fullText: Boolean,
-    onSave: (Long?, Boolean) -> Unit,
+    notify: Boolean,
+    onSave: (Long?, Boolean, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var folderId by remember { mutableStateOf(feed.folderId) }
     var fullTextEnabled by remember { mutableStateOf(fullText) }
+    var notifyEnabled by remember { mutableStateOf(notify) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(feed.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -639,10 +816,19 @@ private fun FeedSettingsDialog(
                     }
                     Switch(checked = fullTextEnabled, onCheckedChange = { fullTextEnabled = it })
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.feed_notifications),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                    Switch(checked = notifyEnabled, onCheckedChange = { notifyEnabled = it })
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(folderId, fullTextEnabled) }) {
+            TextButton(onClick = { onSave(folderId, fullTextEnabled, notifyEnabled) }) {
                 Text(stringResource(R.string.save))
             }
         },
@@ -665,6 +851,203 @@ private fun FolderOption(label: String, selected: Boolean, onClick: () -> Unit) 
         Spacer(Modifier.width(8.dp))
         Text(text = label, style = MaterialTheme.typography.bodyMedium)
     }
+}
+
+// Long-press options for a feed, in the order the user asked for:
+// rename, delete, move, notifications, open with.
+@Composable
+private fun FeedActionsDialog(
+    feed: FeedEntity,
+    onDismiss: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onMove: () -> Unit,
+    onNotifications: () -> Unit,
+    onOpenWith: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(feed.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                FeedActionRow(stringResource(R.string.rename_feed), onRename)
+                FeedActionRow(stringResource(R.string.delete_feed), onDelete)
+                FeedActionRow(stringResource(R.string.move_feed), onMove)
+                FeedActionRow(stringResource(R.string.feed_notifications), onNotifications)
+                FeedActionRow(stringResource(R.string.open_with), onOpenWith)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        },
+    )
+}
+
+@Composable
+private fun FeedActionRow(label: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun FeedRenameDialog(
+    feed: FeedEntity,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var title by remember { mutableStateOf(feed.title) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.rename_feed)) },
+        text = {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.feed_name)) },
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { if (title.isNotBlank()) onConfirm(title.trim()) },
+                enabled = title.isNotBlank(),
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun FeedMoveDialog(
+    feed: FeedEntity,
+    folders: List<FolderEntity>,
+    onConfirm: (Long?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var folderId by remember { mutableStateOf(feed.folderId) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.move_feed)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                FolderOption(
+                    label = stringResource(R.string.no_folder),
+                    selected = folderId == null,
+                    onClick = { folderId = null },
+                )
+                folders.forEach { folder ->
+                    FolderOption(
+                        label = folder.name,
+                        selected = folderId == folder.id,
+                        onClick = { folderId = folder.id },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(folderId) }) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun FeedNotificationsDialog(
+    feed: FeedEntity,
+    notify: Boolean,
+    onConfirm: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selected by remember { mutableStateOf(if (notify) FeedNotifications.THIS_FEED else FeedNotifications.NONE) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.feed_notifications)) },
+        text = {
+            Column {
+                FeedNotificationOption(
+                    label = stringResource(R.string.notifications_none),
+                    selected = selected == FeedNotifications.NONE,
+                    onClick = { selected = FeedNotifications.NONE },
+                )
+                FeedNotificationOption(
+                    label = stringResource(R.string.notifications_this_feed),
+                    selected = selected == FeedNotifications.THIS_FEED,
+                    onClick = { selected = FeedNotifications.THIS_FEED },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(selected == FeedNotifications.THIS_FEED) }) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun FeedNotificationOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Spacer(Modifier.width(8.dp))
+        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+// Per-feed "Open with": the same three modes as the global setting, so one
+// feed can be forced to the browser without touching the rest.
+@Composable
+private fun FeedOpenWithDialog(
+    feed: FeedEntity,
+    openWith: OpenWith,
+    onConfirm: (OpenWith) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selected by remember { mutableStateOf(openWith) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.open_with)) },
+        text = {
+            Column {
+                OPEN_WITH_OPTIONS.forEach { (label, mode) ->
+                    FeedNotificationOption(
+                        label = stringResource(label),
+                        selected = selected == mode,
+                        onClick = { selected = mode },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(selected) }) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 @Composable
@@ -706,8 +1089,10 @@ private fun DrawerContent(
     unreadCount: Int,
     starredCount: Int,
     onSelectScope: (Scope) -> Unit,
-    onFeedSettings: (FeedEntity) -> Unit,
+    onFeedActions: (FeedEntity) -> Unit,
     onOpenSettings: () -> Unit,
+    expandedFolders: Set<Long>,
+    onToggleFolder: (Long) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         // OpenCloud coloured band with the app identity, so the drawer reads as
@@ -748,12 +1133,30 @@ private fun DrawerContent(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 8.dp),
         ) {
+            // "Todos los artículos" keeps its unread count; right below it, the
+            // explicit unread scope with the same number, as News shows it.
             DrawerRow(
                 icon = Icons.Outlined.WatchLater,
                 label = stringResource(R.string.all_articles),
                 badge = unreadCount,
                 selected = scope == Scope.All,
                 onClick = { onSelectScope(Scope.All) },
+            )
+            DrawerRow(
+                icon = Icons.Outlined.RadioButtonUnchecked,
+                label = stringResource(R.string.unread_articles),
+                badge = unreadCount,
+                selected = scope == Scope.Unread,
+                onClick = { onSelectScope(Scope.Unread) },
+            )
+            // Local articles: everything the device holds (Room), like News
+            // Android's "All local articles"; under the 5000-row rotation.
+            DrawerRow(
+                icon = Icons.Outlined.Download,
+                label = stringResource(R.string.local_articles),
+                badge = 0,
+                selected = scope == Scope.Local,
+                onClick = { onSelectScope(Scope.Local) },
             )
             DrawerRow(
                 icon = Icons.Filled.Star,
@@ -765,26 +1168,30 @@ private fun DrawerContent(
             HorizontalDivider(Modifier.padding(vertical = 6.dp))
 
             feeds.filter { it.folderId == null }.forEach { feed ->
-                DrawerFeedRow(feed, scope, onSelectScope, onFeedSettings = onFeedSettings)
+                DrawerFeedRow(feed, scope, onSelectScope, onFeedActions = onFeedActions)
             }
 
             folders.forEach { folder ->
                 val folderFeeds = feeds.filter { it.folderId == folder.id }
-                DrawerRow(
-                    icon = Icons.Outlined.Folder,
-                    label = folder.name,
+                val expanded = folder.id in expandedFolders
+                DrawerFolderRow(
+                    folder = folder,
                     badge = folderFeeds.sumOf { it.unreadCount }.toInt(),
                     selected = scope == Scope.Folder(folder.id),
-                    onClick = { onSelectScope(Scope.Folder(folder.id)) },
+                    expanded = expanded,
+                    onToggle = { onToggleFolder(folder.id) },
+                    onSelect = { onSelectScope(Scope.Folder(folder.id)) },
                 )
-                folderFeeds.forEach { feed ->
-                    DrawerFeedRow(
-                        feed,
-                        scope,
-                        onSelectScope,
-                        onFeedSettings = onFeedSettings,
-                        indented = true,
-                    )
+                if (expanded) {
+                    folderFeeds.forEach { feed ->
+                        DrawerFeedRow(
+                            feed,
+                            scope,
+                            onSelectScope,
+                            onFeedActions = onFeedActions,
+                            indented = true,
+                        )
+                    }
                 }
             }
         }
@@ -839,11 +1246,55 @@ private fun DrawerRow(
 }
 
 @Composable
+private fun DrawerFolderRow(
+    folder: FolderEntity,
+    badge: Int,
+    selected: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onSelect: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Chevron: points right when collapsed, down when expanded, like News.
+        Icon(
+            imageVector = if (expanded) Icons.Filled.ArrowDropDown else Icons.Filled.ChevronRight,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = folder.name,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (badge > 0) {
+            Text(
+                text = badge.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
 private fun DrawerFeedRow(
     feed: FeedEntity,
     scope: Scope,
     onSelectScope: (Scope) -> Unit,
-    onFeedSettings: (FeedEntity) -> Unit,
+    onFeedActions: (FeedEntity) -> Unit,
     indented: Boolean = false,
 ) {
     Row(
@@ -853,9 +1304,9 @@ private fun DrawerFeedRow(
             .background(if (scope == Scope.Feed(feed.id)) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             .combinedClickable(
                 onClick = { onSelectScope(Scope.Feed(feed.id)) },
-                onLongClick = { onFeedSettings(feed) },
+                onLongClick = { onFeedActions(feed) },
             )
-            .padding(start = if (indented) 24.dp else 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = if (indented) 32.dp else 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (feed.faviconLink.isNotBlank()) {
@@ -880,18 +1331,6 @@ private fun DrawerFeedRow(
                 text = feed.unreadCount.toString(),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        // Visible entry to the per-feed settings, so it does not depend on a long press.
-        IconButton(
-            onClick = { onFeedSettings(feed) },
-            modifier = Modifier.size(32.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Settings,
-                contentDescription = stringResource(R.string.feed_settings),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
             )
         }
     }
@@ -1108,6 +1547,31 @@ private fun ArticleRow(
 
 // Videos play inline with ExoPlayer. The poster is shown until the user taps it.
 private const val READ_ALPHA = 0.55f
+
+// Opens the link in tabs inside Chrome (Custom Tabs), falling back to a plain
+// browser intent when Chrome is not installed.
+private fun openInChromeTabs(context: android.content.Context, url: String): Boolean {
+    if (!app.ocnews.util.isWebUrl(url)) return false
+    val uri = Uri.parse(url.trim())
+    val intent = try {
+        androidx.browser.customtabs.CustomTabsIntent.Builder().build().intent.apply { data = uri }
+    } catch (e: Throwable) {
+        Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+    }
+    return try {
+        context.startActivity(intent)
+        true
+    } catch (e: Exception) {
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+            )
+            true
+        } catch (e2: Exception) {
+            false
+        }
+    }
+}
 
 @Composable
 private fun Reader(
@@ -1551,17 +2015,18 @@ private fun FloatingActions(
 @Composable
 private fun scopeLabel(scope: Scope, folders: List<FolderEntity>): String = when (scope) {
     Scope.All -> stringResource(R.string.all_articles)
+    Scope.Unread -> stringResource(R.string.unread_articles)
+    Scope.Local -> stringResource(R.string.local_articles)
     Scope.Starred -> stringResource(R.string.starred)
     is Scope.Feed -> stringResource(R.string.feed)
     is Scope.Folder -> folders.firstOrNull { it.id == scope.id }?.name ?: stringResource(R.string.feed)
 }
 
-// The drawer is half the screen on a phone, narrower on wide screens, and never
-// wider than MAX_DRAWER_DP, like the official Nextcloud clients.
-private const val MIN_DRAWER_DP = 240f
-private const val MAX_DRAWER_DP = 320f
+// The drawer takes 90% of the screen width, like the News drawer the user
+// asked for: wide enough for long folder and feed names.
+private const val DRAWER_WIDTH_FRACTION = 0.9f
 
 private fun drawerWidth(screenWidthDp: Int): Dp {
     val width = if (screenWidthDp > 0) screenWidthDp.toFloat() else 360f
-    return (width * 0.5f).coerceIn(MIN_DRAWER_DP, MAX_DRAWER_DP).dp
+    return (width * DRAWER_WIDTH_FRACTION).dp
 }

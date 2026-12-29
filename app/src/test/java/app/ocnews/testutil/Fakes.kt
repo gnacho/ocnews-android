@@ -27,6 +27,7 @@ import app.ocnews.data.session.SessionStore
 import app.ocnews.data.settings.ReadState
 import app.ocnews.data.settings.AppSettings
 import app.ocnews.data.settings.FeedListStyle
+import app.ocnews.data.settings.OpenWith
 import app.ocnews.data.settings.ImageCacheMode
 import app.ocnews.data.settings.SearchScope
 import app.ocnews.data.settings.SettingsStore
@@ -126,6 +127,7 @@ class FakeSessionStore : SessionStore {
 class FakeSettingsStore : SettingsStore {
     private val state = MutableStateFlow(AppSettings())
     override val settings: Flow<AppSettings> = state
+    val current: AppSettings get() = state.value
     override suspend fun setTheme(mode: ThemeMode) { state.value = state.value.copy(theme = mode) }
     override suspend fun setSyncInterval(minutes: Int) {
         state.value = state.value.copy(syncIntervalMinutes = minutes)
@@ -157,6 +159,21 @@ class FakeSettingsStore : SettingsStore {
         val current = state.value.fullTextFeedIds
         state.value = state.value.copy(
             fullTextFeedIds = if (enabled) current + feedId else current - feedId,
+        )
+    }
+    override suspend fun setOpenWith(value: OpenWith) {
+        state.value = state.value.copy(openWith = value)
+    }
+    override suspend fun setNotifyFeed(feedId: Long, enabled: Boolean) {
+        val current = state.value.notifyFeedIds
+        state.value = state.value.copy(
+            notifyFeedIds = if (enabled) current + feedId else current - feedId,
+        )
+    }
+    override suspend fun setOpenWithFeed(feedId: Long, mode: OpenWith?) {
+        val current = state.value.openWithByFeed
+        state.value = state.value.copy(
+            openWithByFeed = if (mode == null) current - feedId else current + (feedId to mode),
         )
     }
 }
@@ -193,6 +210,18 @@ class FakeItemDao : ItemDao {
     }
     override suspend fun clearFullBodies() {
         for (i in items.indices) items[i] = items[i].copy(fullBody = null)
+    }
+    override suspend fun knownIds(): List<Long> = items.map { it.id }
+    override suspend fun newItemsSince(known: Set<Long>): List<ItemEntity> =
+        items.filter { it.id !in known }
+    override suspend fun count(): Int = items.size
+    override suspend fun getOldestReadUnstarred(limit: Int): List<Long> =
+        items.filter { !it.unread && !it.starred }
+            .sortedBy { it.pubDate }
+            .take(limit)
+            .map { it.id }
+    override suspend fun deleteByIds(ids: List<Long>) {
+        items.removeAll { it.id in ids }
     }
     override suspend fun getFullBodies(ids: List<Long>): List<app.ocnews.data.local.ItemFullBody> =
         items.filter { it.id in ids && it.fullBody != null }
