@@ -68,6 +68,9 @@ data class AppSettings(
     val maxCacheSizeMb: Int = 500,
     // Drops the "you may also like" blocks some sites append to the article.
     val hideRelatedSections: Boolean = true,
+    // Fetch the full article from the server when any article opens. Feeds
+    // that already send the full text are left alone (feedFullContent).
+    val fetchFullText: Boolean = false,
     // Feeds whose articles are fetched with the server-side full text on open.
     // The API has no per-feed flag, so this lives locally.
     val fullTextFeedIds: Set<Long> = emptySet(),
@@ -98,6 +101,7 @@ interface SettingsStore {
     suspend fun setImageCacheMode(mode: ImageCacheMode)
     suspend fun setMaxCacheSizeMb(mb: Int)
     suspend fun setHideRelatedSections(value: Boolean)
+    suspend fun setFetchFullText(value: Boolean)
     suspend fun setFullTextFeed(feedId: Long, enabled: Boolean)
     suspend fun setOpenWith(value: OpenWith)
     suspend fun setNotifyFeed(feedId: Long, enabled: Boolean)
@@ -138,6 +142,7 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
     private val kImageCacheMode = stringPreferencesKey("image_cache_mode")
     private val kMaxCacheSize = intPreferencesKey("max_cache_size_mb")
     private val kHideRelated = booleanPreferencesKey("hide_related_sections")
+    private val kFetchFullText = booleanPreferencesKey("fetch_full_text")
     private val kFullTextFeeds = stringSetPreferencesKey("full_text_feeds")
     private val kOpenWith = stringPreferencesKey("open_with")
     private val kNotifyFeeds = stringSetPreferencesKey("notify_feeds")
@@ -160,6 +165,7 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
             imageCacheMode = decode(p[kImageCacheMode], ImageCacheMode.WIFI_AND_MOBILE),
             maxCacheSizeMb = p[kMaxCacheSize] ?: 500,
             hideRelatedSections = p[kHideRelated] ?: true,
+            fetchFullText = p[kFetchFullText] ?: false,
             fullTextFeedIds = p[kFullTextFeeds].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
             openWith = decode(p[kOpenWith], OpenWith.DETAILED),
             notifyFeedIds = p[kNotifyFeeds].orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
@@ -233,6 +239,10 @@ class DataStoreSettingsStore(private val context: Context) : SettingsStore {
 
     override suspend fun setHideRelatedSections(value: Boolean) {
         context.dataStore.edit { it[kHideRelated] = value }
+    }
+
+    override suspend fun setFetchFullText(value: Boolean) {
+        context.dataStore.edit { it[kFetchFullText] = value }
     }
 
     override suspend fun setFullTextFeed(feedId: Long, enabled: Boolean) {

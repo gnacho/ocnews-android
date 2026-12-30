@@ -95,6 +95,7 @@
     <string name="share">Compartir</string>
     <string name="open_original">Abrir original</string>
     <string name="fetch_full">Traer texto completo</string>
+    <string name="fetch_full_by_default">Traer el artículo completo por defecto</string>
     <string name="open_in_browser">Abrir en navegador</string>
     <string name="mark_read">Marcar leído</string>
     <string name="mark_unread">Marcar no leído</string>

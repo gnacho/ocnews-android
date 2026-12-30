@@ -41,4 +41,6 @@ data class ItemEntity(
     // Outbound queue: true when the effective value differs from the server.
     val unreadPending: Boolean = false,
     val starredPending: Boolean = false,
+    // The feed already sends whole articles; opening it never fetches the full text.
+    val feedFullContent: Boolean = false,
 )

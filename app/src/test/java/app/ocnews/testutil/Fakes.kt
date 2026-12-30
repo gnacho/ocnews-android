@@ -155,6 +155,9 @@ class FakeSettingsStore : SettingsStore {
     override suspend fun setHideRelatedSections(value: Boolean) {
         state.value = state.value.copy(hideRelatedSections = value)
     }
+    override suspend fun setFetchFullText(value: Boolean) {
+        state.value = state.value.copy(fetchFullText = value)
+    }
     override suspend fun setFullTextFeed(feedId: Long, enabled: Boolean) {
         val current = state.value.fullTextFeedIds
         state.value = state.value.copy(

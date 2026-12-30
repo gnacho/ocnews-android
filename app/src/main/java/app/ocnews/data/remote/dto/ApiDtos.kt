@@ -45,6 +45,7 @@ data class ItemDto(
     val mediaThumbnail: String? = null,
     val mediaDescription: String? = null,
     val feedId: Long = 0,
+    val feedFullContent: Boolean = false,
     val unread: Boolean = false,
     val starred: Boolean = false,
     val filtered: Boolean = false,

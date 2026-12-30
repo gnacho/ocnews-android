@@ -54,4 +54,5 @@ fun ItemDto.toEntity(): ItemEntity = ItemEntity(
     rtl = rtl,
     lastModified = lastModified,
     fingerprint = fingerprint,
+    feedFullContent = feedFullContent,
 )
