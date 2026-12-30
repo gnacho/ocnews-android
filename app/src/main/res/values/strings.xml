@@ -70,7 +70,8 @@
     <string name="about">About</string>
     <string name="about_text">ocnews %1$s\nRSS reader for OpenCloud.</string>
     <string name="log_out">Log out</string>
-    <string name="no_articles">No articles</string>
+    <string name="empty_title">All caught up!</string>
+    <string name="empty_hint">No articles to show. Pull down to refresh.</string>
     <string name="add_feed">Add feed</string>
     <string name="refresh">Refresh</string>
     <string name="download_articles">Download articles offline</string>

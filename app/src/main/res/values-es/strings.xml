@@ -70,7 +70,8 @@
     <string name="about">Acerca de</string>
     <string name="about_text">ocnews %1$s\nLector RSS para OpenCloud.</string>
     <string name="log_out">Cerrar sesión</string>
-    <string name="no_articles">No hay artículos</string>
+    <string name="empty_title">¡Todo al día!</string>
+    <string name="empty_hint">No hay artículos que mostrar. Tira hacia abajo para actualizar.</string>
     <string name="add_feed">Añadir feed</string>
     <string name="refresh">Actualizar</string>
     <string name="download_articles">Descargar artículos sin conexión</string>
