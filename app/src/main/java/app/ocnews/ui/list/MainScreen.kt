@@ -52,6 +52,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ChevronRight
@@ -315,6 +316,7 @@ fun MainScreen(
     var notificationsFeedFor by remember { mutableStateOf<FeedEntity?>(null) }
     var openWithFeedFor by remember { mutableStateOf<FeedEntity?>(null) }
     var showAddFeed by remember { mutableStateOf(false) }
+    var showLogout by remember { mutableStateOf(false) }
     // Folders start collapsed; tapping the chevron expands them.
     var expandedFolders by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var searchActive by remember { mutableStateOf(false) }
@@ -343,6 +345,25 @@ fun MainScreen(
         AddFeedDialog(
             viewModel = addFeedViewModel,
             onDismiss = { showAddFeed = false },
+        )
+    }
+
+    if (showLogout) {
+        AlertDialog(
+            onDismissRequest = { showLogout = false },
+            title = { Text(stringResource(R.string.logout_confirm_title)) },
+            text = { Text(stringResource(R.string.logout_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLogout = false
+                    onLogout()
+                }) { Text(stringResource(R.string.log_out)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogout = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
         )
     }
 
@@ -506,6 +527,10 @@ fun MainScreen(
                         coroutineScope.launch { drawerState.close() }
                     },
                     onOpenSettings = onOpenSettings,
+                    onLogoutRequest = {
+                        showLogout = true
+                        coroutineScope.launch { drawerState.close() }
+                    },
                     expandedFolders = expandedFolders,
                     onToggleFolder = { id ->
                         expandedFolders = if (id in expandedFolders) expandedFolders - id else expandedFolders + id
@@ -1152,6 +1177,7 @@ private fun DrawerContent(
     onSelectScope: (Scope) -> Unit,
     onFeedActions: (FeedEntity) -> Unit,
     onOpenSettings: () -> Unit,
+    onLogoutRequest: () -> Unit,
     expandedFolders: Set<Long>,
     onToggleFolder: (Long) -> Unit,
 ) {
@@ -1265,6 +1291,15 @@ private fun DrawerContent(
                 badge = 0,
                 selected = false,
                 onClick = onOpenSettings,
+            )
+            // Logging out was only reachable through Settings > Account at the
+            // bottom of the scroll; show it here too (#199).
+            DrawerRow(
+                icon = Icons.AutoMirrored.Filled.Logout,
+                label = stringResource(R.string.log_out),
+                badge = 0,
+                selected = false,
+                onClick = onLogoutRequest,
             )
         }
     }
