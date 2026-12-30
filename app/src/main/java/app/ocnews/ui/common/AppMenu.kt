@@ -11,9 +11,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -113,7 +114,9 @@ fun AppMenu(
                     scaleOut(tween(MENU_ANIM_MS), targetScale = 0.9f, transformOrigin = TransformOrigin(1f, 0f)),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .statusBarsPadding()
+                    // topOffset is already in root coordinates (the caller
+                    // measures the anchor with positionInRoot), so no extra
+                    // status bar inset goes on top: it doubled the gap.
                     .padding(top = topOffset, end = endPadding),
             ) {
                 Surface(
@@ -125,6 +128,12 @@ fun AppMenu(
                 ) {
                     Column(
                         modifier = Modifier
+                            // Hug the longest label instead of filling the whole
+                            // 320dp card: the menu rows fill the width they are
+                            // given, so without a fixed intrinsic width the card
+                            // leaves a wide empty area to the right of the text.
+                            // The label padding stays the same on both sides.
+                            .width(IntrinsicSize.Max)
                             // A tap on the card itself, outside its items, also
                             // collapses the menu. Item clicks consume the tap first.
                             // The detector goes before the padding so the padded
@@ -132,7 +141,7 @@ fun AppMenu(
                             .pointerInput(Unit) {
                                 detectTapGestures { onDismissRequest() }
                             }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 4.dp),
                         content = content,
                     )
                 }
