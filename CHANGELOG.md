@@ -4,6 +4,19 @@ All notable changes to ocnews-android are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.35] - 2026-12-30
+
+### Added
+
+- Setting to fetch the full article by default when an article opens, matching the web app. Feeds that already send the whole article are skipped and hide the per-article fetch action (#205).
+- Log out action at the bottom of the navigation drawer, with confirmation (#199).
+
+### Changed
+
+- The article list keeps its scroll position while reading and brings the article the reader ended on into view; changing feed, folder, filter or search resets it to the top, and a fresh app open starts at the top (#203).
+- The reader three-dot menu hugs its labels with the same padding on both sides and opens right below the icon (#207).
+- The empty list shows a playful animated newspaper icon with a friendly title and a hint to pull down to refresh (#209).
+
 ## [0.2.34] - 2026-12-29
 
 ### Fixed
