@@ -35,7 +35,7 @@ class AppContainer(context: Context) {
         appContext,
         OcnewsDatabase::class.java,
         "ocnews.db",
-    ).addMigrations(OcnewsDatabase.MIGRATION_1_2, OcnewsDatabase.MIGRATION_2_3).build()
+    ).addMigrations(OcnewsDatabase.MIGRATION_1_2, OcnewsDatabase.MIGRATION_2_3, OcnewsDatabase.MIGRATION_3_4).build()
 
     val sessionStore: SessionStore = DataStoreSessionStore(appContext)
 

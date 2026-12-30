@@ -63,6 +63,10 @@ class SettingsViewModel(private val settingsStore: SettingsStore) : ViewModel() 
         viewModelScope.launch { settingsStore.setHideRelatedSections(value) }
     }
 
+    fun setFetchFullText(value: Boolean) {
+        viewModelScope.launch { settingsStore.setFetchFullText(value) }
+    }
+
     fun setImageCacheMode(mode: ImageCacheMode) {
         viewModelScope.launch { settingsStore.setImageCacheMode(mode) }
     }

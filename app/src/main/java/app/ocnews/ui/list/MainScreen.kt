@@ -749,6 +749,7 @@ fun MainScreen(
                     itemDetails = itemDetails,
                     navigateWithVolume = navigateWithVolume,
                     hideRelated = hideRelated,
+                    fetchFullText = settings.fetchFullText,
                     fullTextFeedIds = fullTextFeedIds,
                     onEditFeed = { feedId ->
                         feeds.firstOrNull { it.id == feedId }?.let { feedSettingsFor = it }
@@ -1584,6 +1585,7 @@ private fun Reader(
     itemDetails: Map<Long, ItemEntity>,
     navigateWithVolume: Boolean,
     hideRelated: Boolean,
+    fetchFullText: Boolean,
     fullTextFeedIds: Set<Long>,
     onEditFeed: (Long) -> Unit,
     onAutoRead: (Long) -> Unit,
@@ -1677,8 +1679,11 @@ private fun Reader(
                 val detail = itemDetails[pageItem.id]
                 LaunchedEffect(pageItem.id) {
                     onLoadDetail(pageItem.id)
-                    // Feeds marked in their settings get the full text on open.
-                    if (pageItem.feedId in fullTextFeedIds && itemDetails[pageItem.id]?.fullBody == null) {
+                    // Feeds marked in their settings, or every feed when the
+                    // global option is on, get the full text on open. Feeds
+                    // that already send the whole article are left alone.
+                    val autoFull = fetchFullText || pageItem.feedId in fullTextFeedIds
+                    if (autoFull && !pageItem.feedFullContent && itemDetails[pageItem.id]?.fullBody == null) {
                         onFetchFull(pageItem.id)
                     }
                 }
@@ -1772,13 +1777,15 @@ private fun ReaderTopBar(
                 topOffset = with(LocalDensity.current) { menuY.toDp() },
                 endPadding = 4.dp,
             ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.fetch_full)) },
-                    onClick = {
-                        menuOpen = false
-                        onFetchFull()
-                    },
-                )
+                if (!item.feedFullContent) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.fetch_full)) },
+                        onClick = {
+                            menuOpen = false
+                            onFetchFull()
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.feed_settings)) },
                     onClick = {

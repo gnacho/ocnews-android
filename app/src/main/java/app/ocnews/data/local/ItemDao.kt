@@ -13,16 +13,16 @@ interface ItemDao {
 
     // Lightweight list queries: no body column, so a toggle does not reload
     // megabytes of article HTML. The reader loads the full row on demand.
-    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl FROM item ORDER BY pubDate DESC")
+    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl, feedFullContent FROM item ORDER BY pubDate DESC")
     fun getAllSummaries(): Flow<List<ItemSummary>>
 
-    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl FROM item WHERE unread = 1 ORDER BY pubDate DESC")
+    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl, feedFullContent FROM item WHERE unread = 1 ORDER BY pubDate DESC")
     fun getUnreadSummaries(): Flow<List<ItemSummary>>
 
-    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl FROM item WHERE starred = 1 ORDER BY pubDate DESC")
+    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl, feedFullContent FROM item WHERE starred = 1 ORDER BY pubDate DESC")
     fun getStarredSummaries(): Flow<List<ItemSummary>>
 
-    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl FROM item WHERE feedId = :feedId ORDER BY pubDate DESC")
+    @Query("SELECT id, url, title, author, pubDate, feedId, unread, starred, rtl, mediaThumbnail, thumbnailUrl, feedFullContent FROM item WHERE feedId = :feedId ORDER BY pubDate DESC")
     fun getByFeedSummaries(feedId: Long): Flow<List<ItemSummary>>
 
     @Query("SELECT * FROM item WHERE id = :id")

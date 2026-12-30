@@ -56,4 +56,18 @@ class SettingsViewModelTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test
+    fun `setFetchFullText persists the global full article switch`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val store = FakeSettingsStore()
+            val vm = SettingsViewModel(store)
+            vm.setFetchFullText(true)
+            advanceUntilIdle()
+            assertEquals(true, vm.settings.value.fetchFullText)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 }

@@ -61,4 +61,12 @@ class MappersTest {
         val none = dto("<p>x</p>").toEntity().toSummary()
         assertNull(none.imageUrl)
     }
+
+    @Test
+    fun `feedFullContent travels from the api to the entity and the summary`() {
+        val entity = dto("<p>x</p>").copy(feedFullContent = true).toEntity()
+        assertEquals(true, entity.feedFullContent)
+        assertEquals(true, entity.toSummary().feedFullContent)
+        assertEquals(false, dto("<p>x</p>").toEntity().toSummary().feedFullContent)
+    }
 }

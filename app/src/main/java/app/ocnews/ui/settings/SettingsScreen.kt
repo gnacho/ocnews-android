@@ -241,6 +241,11 @@ fun SettingsScreen(
                 viewModel::setHideRelatedSections,
             )
             SwitchRow(
+                R.string.fetch_full_by_default,
+                settings.fetchFullText,
+                viewModel::setFetchFullText,
+            )
+            SwitchRow(
                 R.string.volume_buttons,
                 settings.navigateWithVolumeButtons,
                 viewModel::setNavigateWithVolumeButtons,
