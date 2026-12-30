@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -203,6 +204,18 @@ private val OPEN_WITH_OPTIONS = listOf(
     R.string.open_with_external_browser to OpenWith.EXTERNAL_BROWSER,
 )
 
+// Index the list has to show when the reader closes: only when the reader ended
+// on an article other than the one opened from the list, and that article is
+// still there. Otherwise the list stays at the point it was left.
+internal fun readerScrollTarget(
+    items: List<ItemSummary>,
+    anchorId: Long?,
+    currentId: Long?,
+): Int? {
+    if (anchorId == null || currentId == null || currentId == anchorId) return null
+    return items.indexOfFirst { it.id == currentId }.takeIf { it >= 0 }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
@@ -257,12 +270,34 @@ fun MainScreen(
     onLogout: () -> Unit,
     onMarkAllRead: () -> Unit,
     onOpenSettings: () -> Unit,
+    keepListScroll: Boolean = true,
 ) {
+    val listState = rememberLazyListState()
+    // A fresh open (or a restart after the process was killed) starts at the
+    // top. A rotation is not an open, so it keeps the list where it was.
+    LaunchedEffect(Unit) {
+        if (!keepListScroll) listState.scrollToItem(0)
+    }
+    // Switching feed, folder, filter or search is a new list view: it resets
+    // to the top. The remembered key makes rotation leave it alone (the key
+    // does not change, only the composition is new).
+    var listKey by remember { mutableStateOf(Triple(scope, readState, searchQuery)) }
+    LaunchedEffect(scope, readState, searchQuery) {
+        val key = Triple(scope, readState, searchQuery)
+        if (key != listKey) {
+            listKey = key
+            listState.scrollToItem(0)
+        }
+    }
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
     // Snapshot of the list taken when the reader opens: toggling read/starred
     // changes the filtered list behind, and the reader must not jump or close.
     var readerItems by remember { mutableStateOf<List<ItemSummary>?>(null) }
     var readerOpen by remember { mutableStateOf(false) }
+    // Article opened from the list and article the reader ended on (it can be
+    // another one after swiping). On close, the list makes the latter visible.
+    var readerAnchorId by remember { mutableStateOf<Long?>(null) }
+    var readerCurrentId by remember { mutableStateOf<Long?>(null) }
     var feedSettingsFor by remember { mutableStateOf<FeedEntity?>(null) }
     // Long-press menu for a feed, plus the dialogs it can open.
     var feedMenuFor by remember { mutableStateOf<FeedEntity?>(null) }
@@ -424,10 +459,19 @@ fun MainScreen(
     // Once the reader has slid away, forget its data and reset the session.
     LaunchedEffect(readerOpen) {
         if (!readerOpen && readerItems != null) {
+            val currentId = readerCurrentId
             delay(320)
             readerItems = null
             selectedIndex = null
             onReaderClosed()
+            // If the reader swiped to another article, bring it into view in
+            // the list. Same article (or missing): leave the list where it was.
+            val target = readerScrollTarget(items, readerAnchorId, currentId)
+            if (target != null && listState.layoutInfo.visibleItemsInfo.none { it.key == currentId }) {
+                listState.animateScrollToItem(target)
+            }
+            readerAnchorId = null
+            readerCurrentId = null
         }
     }
 
@@ -692,6 +736,7 @@ fun MainScreen(
                         ArticleList(
                             items = items,
                             feeds = feeds,
+                            state = listState,
                             swipeRight = settings.swipeRight,
                             swipeLeft = settings.swipeLeft,
                             feedListStyle = settings.feedListStyle,
@@ -702,6 +747,8 @@ fun MainScreen(
                                     OpenWith.DETAILED -> {
                                         readerItems = items
                                         readerOpen = true
+                                        readerAnchorId = item.id
+                                        readerCurrentId = item.id
                                         selectedIndex = items.indexOfFirst { it.id == item.id }.takeIf { it >= 0 }
                                     }
                                     OpenWith.CHROME_TABS -> {
@@ -710,6 +757,8 @@ fun MainScreen(
                                         } else {
                                             readerItems = items
                                             readerOpen = true
+                                            readerAnchorId = item.id
+                                            readerCurrentId = item.id
                                             selectedIndex = items.indexOfFirst { it.id == item.id }.takeIf { it >= 0 }
                                         }
                                     }
@@ -719,6 +768,8 @@ fun MainScreen(
                                         } else {
                                             readerItems = items
                                             readerOpen = true
+                                            readerAnchorId = item.id
+                                            readerCurrentId = item.id
                                             selectedIndex = items.indexOfFirst { it.id == item.id }.takeIf { it >= 0 }
                                         }
                                     }
@@ -760,6 +811,7 @@ fun MainScreen(
                     onToggleRead = onToggleRead,
                     onToggleStarred = onToggleStarred,
                     onInteractionBlocked = { readerGesturesBlocked = it },
+                    onCurrentItemChange = { readerCurrentId = it },
             )
             }
         }
@@ -1340,6 +1392,7 @@ private fun DrawerFeedRow(
 private fun ArticleList(
     items: List<ItemSummary>,
     feeds: List<FeedEntity>,
+    state: LazyListState,
     swipeRight: SwipeAction,
     swipeLeft: SwipeAction,
     feedListStyle: FeedListStyle,
@@ -1360,7 +1413,7 @@ private fun ArticleList(
         return
     }
     val feedById = feeds.associateBy { it.id }
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
         items(items, key = { it.id }) { item ->
             ArticleRow(
                 item = item,
@@ -1593,6 +1646,7 @@ private fun Reader(
     onToggleRead: (Long, Boolean) -> Unit,
     onToggleStarred: (Long, Boolean) -> Unit,
     onInteractionBlocked: (Boolean) -> Unit,
+    onCurrentItemChange: (Long) -> Unit,
 ) {
     BackHandler(onBack = onBack)
     if (items.isEmpty()) {
@@ -1606,6 +1660,9 @@ private fun Reader(
         onDispose { onInteractionBlocked(false) }
     }
     val current = items.getOrNull(pagerState.currentPage) ?: items.first()
+    LaunchedEffect(pagerState.currentPage) {
+        items.getOrNull(pagerState.currentPage)?.let { onCurrentItemChange(it.id) }
+    }
     // Opening an article marks it read, unless the user chose to keep it unread.
     LaunchedEffect(current.id) { onAutoRead(current.id) }
     val currentDetail = itemDetails[current.id]

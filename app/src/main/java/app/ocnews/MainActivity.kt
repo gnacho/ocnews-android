@@ -84,6 +84,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Coming back after the process was killed counts as opening the app:
+        // the list starts at the top. A rotation keeps it where it was.
+        val keepListScroll = savedInstanceState == null || isChangingConfigurations
         setContent {
             RequestLocalNetworkPermission()
             val settings by settingsViewModel.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
@@ -370,6 +373,7 @@ class MainActivity : ComponentActivity() {
                             onLogout = listViewModel::logout,
                             onMarkAllRead = listViewModel::markAllRead,
                             onOpenSettings = { showSettings = true },
+                            keepListScroll = keepListScroll,
                         )
                     }
                 }
