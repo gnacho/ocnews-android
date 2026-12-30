@@ -1769,7 +1769,9 @@ private fun ReaderTopBar(
             AppMenu(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false },
-                topOffset = with(LocalDensity.current) { menuY.toDp() },
+                // The icon sits 12dp above the bottom of its 48dp button box:
+                // open at the glyph's lower edge so the card stays close to it.
+                topOffset = with(LocalDensity.current) { (menuY - 12.dp.toPx()).coerceAtLeast(0f).toDp() },
                 endPadding = 4.dp,
             ) {
                 DropdownMenuItem(
