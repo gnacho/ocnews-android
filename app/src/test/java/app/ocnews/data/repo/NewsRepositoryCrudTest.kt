@@ -13,6 +13,7 @@ import app.ocnews.testutil.FakeFolderDao
 import app.ocnews.testutil.FakeItemDao
 import app.ocnews.testutil.FakeNewsApi
 import app.ocnews.testutil.FakeSessionStore
+import app.ocnews.testutil.item
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -24,6 +25,7 @@ class NewsRepositoryCrudTest {
         api: FakeNewsApi = FakeNewsApi(),
         folderDao: FakeFolderDao = FakeFolderDao(),
         feedDao: FakeFeedDao = FakeFeedDao(),
+        itemDao: FakeItemDao = FakeItemDao(),
     ): Pair<NewsRepository, FakeSessionStore> {
         val sessionStore = FakeSessionStore()
         sessionStore.save(Session("https://example.com", "alice", "token"))
@@ -31,7 +33,7 @@ class NewsRepositoryCrudTest {
             sessionStore = sessionStore,
             folderDao = folderDao,
             feedDao = feedDao,
-            itemDao = FakeItemDao(),
+            itemDao = itemDao,
             apiFactory = { api },
         )
         return repo to sessionStore
@@ -129,13 +131,16 @@ class NewsRepositoryCrudTest {
     }
 
     @Test
-    fun `markAllRead calls api`() = runTest {
+    fun `markAllRead sends the unread articles`() = runTest {
         val api = FakeNewsApi()
-        val (repo) = loggedInRepo(api)
+        val items = FakeItemDao()
+        items.items += item(1, unread = true)
+        items.items += item(2, unread = false)
+        val (repo) = loggedInRepo(api, itemDao = items)
 
         repo.markAllRead()
 
-        assertEquals(1, api.markAllReadCalls)
+        assertEquals(listOf(listOf(1L)), api.markReadCalls)
     }
 
     @Test

@@ -4,12 +4,35 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ItemDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<ItemEntity>)
+
+    // Stores what the server sent. The insert replaces the whole row, so this
+    // carries over the downloaded offline text and the changes of state that the
+    // server does not have yet, also those made while the sync was running.
+    @Transaction
+    suspend fun upsertFromServer(items: List<ItemEntity>) {
+        if (items.isEmpty()) return
+        val bodies = items.map { it.id }.chunked(MAX_SQL_IDS).flatMap { getFullBodies(it) }.associate { it.id to it.fullBody }
+        val unread = getPendingUnread().associate { it.id to it.unread }
+        val starred = getPendingStarred().associate { it.id to it.starred }
+        upsertAll(
+            items.map {
+                it.copy(
+                    fullBody = bodies[it.id] ?: it.fullBody,
+                    unread = unread[it.id] ?: it.unread,
+                    unreadPending = it.id in unread,
+                    starred = starred[it.id] ?: it.starred,
+                    starredPending = it.id in starred,
+                )
+            }
+        )
+    }
 
     // Lightweight list queries: no body column, so a toggle does not reload
     // megabytes of article HTML. The reader loads the full row on demand.
@@ -67,7 +90,7 @@ interface ItemDao {
     @Query("UPDATE item SET unread = :unread, unreadPending = 1 WHERE id = :id")
     suspend fun setUnread(id: Long, unread: Boolean)
 
-    @Query("UPDATE item SET unread = 0, unreadPending = 0")
+    @Query("UPDATE item SET unread = 0, unreadPending = 1 WHERE unread = 1")
     suspend fun markAllRead()
 
     @Query("UPDATE item SET starred = :starred, starredPending = 1 WHERE id = :id")
@@ -80,17 +103,18 @@ interface ItemDao {
     @Query("SELECT * FROM item WHERE starredPending = 1")
     suspend fun getPendingStarred(): List<ItemEntity>
 
-    @Query("UPDATE item SET unreadPending = 0 WHERE id IN (:ids)")
-    suspend fun clearUnreadPending(ids: List<Long>)
+    // Only where the state is still the one that was sent.
+    @Query("UPDATE item SET unreadPending = 0 WHERE id IN (:ids) AND unread = :unread")
+    suspend fun clearUnreadPending(ids: List<Long>, unread: Boolean)
 
-    @Query("UPDATE item SET starredPending = 0 WHERE id IN (:ids)")
-    suspend fun clearStarredPending(ids: List<Long>)
+    @Query("UPDATE item SET starredPending = 0 WHERE id IN (:ids) AND starred = :starred")
+    suspend fun clearStarredPending(ids: List<Long>, starred: Boolean)
 
     @Query("SELECT id FROM item")
     suspend fun knownIds(): List<Long>
 
-    @Query("SELECT * FROM item WHERE id NOT IN (:known)")
-    suspend fun newItemsSince(known: Set<Long>): List<ItemEntity>
+    @Query("SELECT * FROM item WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<Long>): List<ItemEntity>
 
     // Local rotation (mirrors Nextcloud News Android's clearDatabaseOverSize):
     // keep the newest :max rows. Only read, unstarred items are candidates,
@@ -107,9 +131,17 @@ interface ItemDao {
     @Query("DELETE FROM item WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
+    @Query("DELETE FROM item WHERE feedId = :feedId")
+    suspend fun deleteByFeed(feedId: Long)
+
     @Query("UPDATE item SET fullBody = NULL")
     suspend fun clearFullBodies()
 
     @Query("DELETE FROM item")
     suspend fun clear()
+
+    companion object {
+        // SQLite before Android 12 takes at most 999 parameters in a query.
+        const val MAX_SQL_IDS = 900
+    }
 }

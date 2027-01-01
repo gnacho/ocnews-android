@@ -38,6 +38,7 @@ import app.ocnews.data.settings.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
@@ -215,8 +216,11 @@ class FakeItemDao : ItemDao {
         for (i in items.indices) items[i] = items[i].copy(fullBody = null)
     }
     override suspend fun knownIds(): List<Long> = items.map { it.id }
-    override suspend fun newItemsSince(known: Set<Long>): List<ItemEntity> =
-        items.filter { it.id !in known }
+    override suspend fun getByIds(ids: List<Long>): List<ItemEntity> {
+        checkSqlLimit(ids)
+        return items.filter { it.id in ids }
+    }
+    override suspend fun deleteByFeed(feedId: Long) { items.removeAll { it.feedId == feedId } }
     override suspend fun count(): Int = items.size
     override suspend fun getOldestReadUnstarred(limit: Int): List<Long> =
         items.filter { !it.unread && !it.starred }
@@ -226,9 +230,14 @@ class FakeItemDao : ItemDao {
     override suspend fun deleteByIds(ids: List<Long>) {
         items.removeAll { it.id in ids }
     }
-    override suspend fun getFullBodies(ids: List<Long>): List<app.ocnews.data.local.ItemFullBody> =
-        items.filter { it.id in ids && it.fullBody != null }
+    override suspend fun getFullBodies(ids: List<Long>): List<app.ocnews.data.local.ItemFullBody> {
+        checkSqlLimit(ids)
+        return items.filter { it.id in ids && it.fullBody != null }
             .map { app.ocnews.data.local.ItemFullBody(it.id, it.fullBody!!) }
+    }
+
+    // SQLite fails over this number of parameters on Android 10 and 11.
+    private fun checkSqlLimit(ids: List<Long>) = check(ids.size <= 999) { "too many SQL variables" }
     override suspend fun searchBodyIds(query: String): List<Long> =
         items.filter { it.body.contains(query, ignoreCase = true) }.map { it.id }
     override suspend fun getItemsMissingThumbnail(limit: Int): List<ItemBodyRow> =
@@ -245,13 +254,19 @@ class FakeItemDao : ItemDao {
     override fun observeStarredCount(): Flow<Int> = kotlinx.coroutines.flow.flowOf(items.count { it.starred })
     override suspend fun setUnread(id: Long, unread: Boolean) { setUnreadCalls.add(id to unread) }
     override suspend fun markAllRead() {
-        for (i in items.indices) items[i] = items[i].copy(unread = false, unreadPending = false)
+        for (i in items.indices) if (items[i].unread) items[i] = items[i].copy(unread = false, unreadPending = true)
     }
     override suspend fun setStarred(id: Long, starred: Boolean) { setStarredCalls.add(id to starred) }
     override suspend fun getPendingUnread(): List<ItemEntity> = items.filter { it.unreadPending }
     override suspend fun getPendingStarred(): List<ItemEntity> = items.filter { it.starredPending }
-    override suspend fun clearUnreadPending(ids: List<Long>) { clearUnread.add(ids) }
-    override suspend fun clearStarredPending(ids: List<Long>) { clearStarred.add(ids) }
+    override suspend fun clearUnreadPending(ids: List<Long>, unread: Boolean) {
+        clearUnread.add(ids)
+        items.replaceAll { if (it.id in ids && it.unread == unread) it.copy(unreadPending = false) else it }
+    }
+    override suspend fun clearStarredPending(ids: List<Long>, starred: Boolean) {
+        clearStarred.add(ids)
+        items.replaceAll { if (it.id in ids && it.starred == starred) it.copy(starredPending = false) else it }
+    }
     override suspend fun clear() { items.clear() }
 }
 
@@ -265,13 +280,13 @@ class FakeImagePrefetcher : app.ocnews.data.repo.ImagePrefetcher {
 class FakeFolderDao : FolderDao {
     val folders = mutableListOf<FolderEntity>()
     override suspend fun upsertAll(folders: List<FolderEntity>) { this.folders.addAll(folders) }
-    override fun getAll(): Flow<List<FolderEntity>> = emptyFlow()
+    override fun getAll(): Flow<List<FolderEntity>> = flow { emit(folders.toList()) }
     override suspend fun getById(id: Long): FolderEntity? = null
     override suspend fun getByName(name: String): FolderEntity? = folders.firstOrNull { it.name == name }
     override suspend fun rename(id: Long, name: String) {
         folders.replaceAll { if (it.id == id) it.copy(name = name) else it }
     }
-    override suspend fun deleteById(id: Long) {}
+    override suspend fun deleteById(id: Long) { folders.removeAll { it.id == id } }
     override suspend fun clear() { folders.clear() }
 }
 
@@ -287,7 +302,10 @@ class FakeFeedDao : FeedDao {
     override suspend fun getById(id: Long): FeedEntity? = null
     override suspend fun rename(id: Long, title: String) {}
     override suspend fun move(id: Long, folderId: Long?) {}
-    override suspend fun deleteById(id: Long) {}
+    override suspend fun deleteById(id: Long) {
+        feeds.removeAll { it.id == id }
+        feedRows.value = feedRows.value.filter { it.id != id }
+    }
     override suspend fun clear() { feeds.clear() }
 }
 

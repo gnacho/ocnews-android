@@ -9,6 +9,7 @@ import app.ocnews.data.remote.dto.MarkMultipleRequest
 import app.ocnews.data.settings.ReadState
 import app.ocnews.data.toEntity
 import app.ocnews.util.resolveUrl
+import kotlinx.coroutines.flow.first
 
 // Orchestrates the v1.3 sync protocol against the local DAOs.
 // Pure Kotlin: testable in the JVM with fakes.
@@ -33,7 +34,7 @@ class SyncEngine(
             batchSize = -1,
             oldestFirst = true,
         )
-        itemDao.upsertAll(withOfflineText(unread.items.map { it.toEntity() }))
+        itemDao.upsertFromServer(unread.items.map { it.toEntity() })
 
         // Read items. The list is filtered over Room, so without this the
         // "Read" state would show an almost empty archive on a fresh install -
@@ -49,11 +50,11 @@ class SyncEngine(
         )
         // A server that does not know readState answers getRead=true with read
         // AND unread, so filter rather than trusting the response.
-        itemDao.upsertAll(withOfflineText(read.items.filter { !it.unread }.map { it.toEntity() }))
+        itemDao.upsertFromServer(read.items.filter { !it.unread }.map { it.toEntity() })
 
         // Starred items (may include read ones).
         val starred = api.items(type = 2, getRead = true, batchSize = -1, oldestFirst = true)
-        itemDao.upsertAll(withOfflineText(starred.items.map { it.toEntity() }))
+        itemDao.upsertFromServer(starred.items.map { it.toEntity() })
         return SyncResult(newEntries(known))
     }
 
@@ -65,30 +66,30 @@ class SyncEngine(
 
         val watermark = itemDao.getHighestLastModified() ?: 0L
         val updated = api.itemsUpdated(lastModified = watermark)
-        itemDao.upsertAll(withOfflineText(updated.items.map { it.toEntity() }))
+        itemDao.upsertFromServer(updated.items.map { it.toEntity() })
         return SyncResult(newEntries(known))
     }
 
     // Rows inserted by this sync: ids present now that were not there before.
     private suspend fun newEntries(known: Set<Long>): List<ItemEntity> =
-        itemDao.newItemsSince(known)
-
-    // The insert replaces the whole row, so carry the downloaded offline text over.
-    private suspend fun withOfflineText(items: List<app.ocnews.data.local.ItemEntity>) =
-        if (items.isEmpty()) {
-            items
-        } else {
-            val existing = itemDao.getFullBodies(items.map { it.id }).associate { it.id to it.fullBody }
-            items.map { item -> existing[item.id]?.let { item.copy(fullBody = it) } ?: item }
-        }
+        itemDao.knownIds().filter { it !in known }.chunked(ItemDao.MAX_SQL_IDS).flatMap { itemDao.getByIds(it) }
 
     private suspend fun refreshFoldersAndFeeds() {
+        // Read before asking the server, so a feed added here in the meantime is
+        // not taken for one that was deleted there.
+        val localFolders = folderDao.getAll().first().map { it.id }
+        val localFeeds = feedDao.getAll().first().map { it.id }
         val folders = api.folders()
         val feeds = api.feeds()
         folderDao.upsertAll(folders.folders.map { it.toEntity() })
         feedDao.upsertAll(
             feeds.feeds.map { it.toEntity().copy(faviconLink = resolveUrl(it.faviconLink.orEmpty())) }
         )
+        for (id in localFolders - folders.folders.map { it.id }.toSet()) folderDao.deleteById(id)
+        for (id in localFeeds - feeds.feeds.map { it.id }.toSet()) {
+            itemDao.deleteByFeed(id)
+            feedDao.deleteById(id)
+        }
     }
 
     // Local rotation: keeps the database under MAX_LOCAL_ITEMS, dropping the
@@ -112,22 +113,22 @@ class SyncEngine(
         val (toUnread, toRead) = unreadPending.partition { it.unread }
         for (batch in toUnread.map { it.id }.chunked(BATCH_SIZE)) {
             api.markUnreadMultiple(MarkMultipleRequest(batch))
-            itemDao.clearUnreadPending(batch)
+            itemDao.clearUnreadPending(batch, unread = true)
         }
         for (batch in toRead.map { it.id }.chunked(BATCH_SIZE)) {
             api.markReadMultiple(MarkMultipleRequest(batch))
-            itemDao.clearUnreadPending(batch)
+            itemDao.clearUnreadPending(batch, unread = false)
         }
 
         val starredPending = itemDao.getPendingStarred()
         val (toStar, toUnstar) = starredPending.partition { it.starred }
         for (batch in toStar.map { it.id }.chunked(BATCH_SIZE)) {
             api.markStarMultiple(MarkMultipleRequest(batch))
-            itemDao.clearStarredPending(batch)
+            itemDao.clearStarredPending(batch, starred = true)
         }
         for (batch in toUnstar.map { it.id }.chunked(BATCH_SIZE)) {
             api.markUnstarMultiple(MarkMultipleRequest(batch))
-            itemDao.clearStarredPending(batch)
+            itemDao.clearStarredPending(batch, starred = false)
         }
     }
 
