@@ -83,13 +83,7 @@ class NewsRepository(
 
     suspend fun sync() {
         val session = sessionStore.session.first() ?: return
-        val engine = SyncEngine(
-            apiFactory(session),
-            folderDao,
-            feedDao,
-            itemDao,
-            resolveUrl = { path -> resolveUrl(session.serverUrl, path) },
-        )
+        val engine = engine(session)
         engine.pushPendingState()
         val hasItems = itemDao.getHighestLastModified() != null
         val result = if (hasItems) engine.incrementalSync() else engine.initialSync()
@@ -102,6 +96,14 @@ class NewsRepository(
             }
         }
     }
+
+    private fun engine(session: Session) = SyncEngine(
+        apiFactory(session),
+        folderDao,
+        feedDao,
+        itemDao,
+        resolveUrl = { path -> resolveUrl(session.serverUrl, path) },
+    )
 
     suspend fun setUnread(itemId: Long, unread: Boolean) = itemDao.setUnread(itemId, unread)
 
@@ -203,12 +205,16 @@ class NewsRepository(
     suspend fun deleteFeed(id: Long) {
         val api = currentApi() ?: return
         api.deleteFeed(id)
+        itemDao.deleteByFeed(id)
         feedDao.deleteById(id)
     }
 
+    // Goes through the queue of pending changes: without connection it is sent by
+    // the next sync, and articles that are not here yet stay unread.
     suspend fun markAllRead() {
         itemDao.markAllRead()
-        currentApi()?.markAllRead()
+        val session = sessionStore.session.first() ?: return
+        engine(session).pushPendingState()
     }
 
     suspend fun importOpml(opmlXml: String): OpmlImportResult {
